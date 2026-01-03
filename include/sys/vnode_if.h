@@ -41,6 +41,9 @@
  * SUCH DAMAGE.
  */
 
+#ifndef _SYS_VNODE_IF_H_
+#define _SYS_VNODE_IF_H_
+
 extern struct vnodeop_desc vop_default_desc;
 
 
@@ -1038,3 +1041,5 @@ static __inline int VOP_BWRITE(bp)
 }
 
 /* End of special cases. */
+
+#endif /* _SYS_VNODE_IF_H_ */

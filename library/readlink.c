@@ -16,7 +16,7 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: readlink.c,v 1.1.1.1 2005/03/15 15:57:09 laire Exp $
+ *  $Id: readlink.c,v 1.4 2017/06/14 08:52:14 piru Exp $
  */
 
 #define _KERNEL
@@ -121,7 +121,7 @@ char *ix_to_ados(char *, const char *);
 int readlink(const char *path, char *buf, int bufsiz)
 {
   struct stat stb;
-  int rc = 0;
+  int rc = -1; /* default: check IoErr() for error */
   int omask;
   usetup;
 
@@ -132,6 +132,10 @@ int readlink(const char *path, char *buf, int bufsiz)
     {
       if (S_ISLNK (stb.st_mode))
 	{
+	  char *filepart;
+	  char oldchar;
+	  BPTR lock = 0;
+	  BPTR oldlock;
 	  char *apath = alloca(strlen(path) + 3);
 	  char *dest = alloca(bufsiz);
 	  struct DevProc *dvp;
@@ -140,18 +144,49 @@ int readlink(const char *path, char *buf, int bufsiz)
 
 	  omask = syscall(SYS_sigsetmask, ~0);
 
-	  dvp = GetDeviceProc(apath, NULL);
-	  if (dvp)
+	  filepart = FilePart(apath);
+	  if (filepart != apath)
+	  {
+	    oldchar = *filepart;
+	    *filepart = 0;
+	    lock = Lock(apath, ACCESS_READ);
+	    if (lock)
 	    {
-	      rc = ReadLink(dvp->dvp_Port, dvp->dvp_Lock, apath, dest, bufsiz);
-	      FreeDeviceProc(dvp);
+	      oldlock = CurrentDir(lock);
 	    }
+	    *filepart = oldchar;
+	  }
+
+	  if (filepart == apath || lock)
+	  {
+	    dvp = GetDeviceProc(apath, NULL);
+	    if (dvp)
+	      {
+	        rc = ReadLink(dvp->dvp_Port, lock ? lock : dvp->dvp_Lock, filepart, dest, bufsiz);
+	        FreeDeviceProc(dvp);
+	      }
+	  }
+
+	  if (filepart != apath && lock)
+	  {
+	    UnLock(CurrentDir(oldlock));
+	  }
 
 	  syscall(SYS_sigsetmask, omask);
 
-	  if (rc == 0)
+	  if (rc <= 0)
 	    {
-	      errno = __ioerr_to_errno (IoErr ());
+	      if (rc == -1) /* only return value -1 sets IoErr() */
+		{
+		  LONG err = IoErr ();
+		  /* __ioerr_to_errno would give ENOTDIR, which is not as good as EINVAL here */
+		  if (err == ERROR_OBJECT_WRONG_TYPE)
+		     errno = EINVAL;
+		  else
+		     errno = __ioerr_to_errno (err);
+		}
+	      else /* everything else, assume EINVAL */
+		  errno = EINVAL;
 	      KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 	    }
 	  else

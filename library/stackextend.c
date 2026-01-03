@@ -4,8 +4,8 @@
 #include <exec/memory.h>
 #include <signal.h>
 #include <unistd.h>
-
-
+#include <stdlib.h>
+#include <string.h>
 
 #include "kprintf.h"
 
@@ -47,7 +47,11 @@ void atomic_off(sigset_t old)
 }
 
 
+extern void __ix_set_stack_cookie(void *stacklow, size_t stacksize);
+
 #ifdef NATIVE_MORPHOS
+
+extern uint32_t __ix_get_stack_usage(const void *stacklow, size_t stacksize);
 
 #define STK_UPPER_PPC   \
 (u.u_ppc_stk_used != NULL ? u.u_ppc_stk_used->upper : u.u_ppc_org_upper)
@@ -71,9 +75,8 @@ static void popframes_68k(struct stackframe *sf, struct StackSwapStruct *sss);
 static void pushframe_ppc(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup);
 static void pushframe_68k(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup);
 void __stkrst_f(void);
-void __stkovf(void);
-void __stkovf68k(void);
-
+void __stkovf(void) __attribute__((noreturn));
+void __stkovf68k(void) __attribute__((noreturn));
 
 #define SAVE_68K_REGS \
 	LONG old_d0 = REG_D0; \
@@ -109,7 +112,7 @@ void __stkovf68k(void);
 	REG_A5 = old_a5; \
 	REG_A6 = old_a6;
 
-static int get_68k_stack_size(struct Process *proc, int stack)//seem not use on 68k 
+static int get_68k_stack_size(struct Process *proc, int stack)
 {
   struct CommandLineInterface *CLI;
 
@@ -161,6 +164,7 @@ static int get_ppc_stack_size(struct Task *task, int stack)
   return stack;
 }
 
+void dprintf(const char *, ...);
 
 void *stkrst(void *sp, void *callsp, void *d0)
 {
@@ -928,6 +932,10 @@ void initstack(void)
 
   u.u_ppc_stk_limit = (void **)-1; /* Used uninitialized? Raise address error */
   u.u_ppc_stk_argbt = 256; /* set some useful default */
+
+  /* historically tracked highest stack usage */
+  u.u_68k_stk_usage_highest = 0;
+  u.u_ppc_stk_usage_highest = 0;
 }
 
 
@@ -965,7 +973,6 @@ const struct EmulLibEntry _gate___init_stk_limit = {
  */
 void freestack(void)
 {
- 
   struct stackframe *sf, *s2;
   usetup;
   KPRINTF(("freestack\n"));
@@ -1026,7 +1033,7 @@ const struct EmulLibEntry _gate___stkovf = {
 static void pushframe_68k(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup)
 {
   struct stackframe *sf;
-  ULONG recommendedstack;
+  ULONG recommendedstack, _recommendedstack;
   usetup;
 
   KPRINTF(("pushframe_68k(%ld, %ld)\n", requiredstack, startup));
@@ -1038,17 +1045,18 @@ static void pushframe_68k(ULONG requiredstack, struct StackSwapStruct *sss, sigs
       requiredstack = stk_minframe_68k;
   }
 
-  recommendedstack=u.u_68k_stk_max-u.u_68k_stk_current;
-  if (recommendedstack<requiredstack)
-    recommendedstack=requiredstack;
+  _recommendedstack=u.u_68k_stk_max-u.u_68k_stk_current;
+  if (_recommendedstack<requiredstack)
+    _recommendedstack=requiredstack;
 
   for (;;)
   {
     sf = u.u_68k_stk_spare; /* get a stackframe from the spares list */
     if (sf == NULL)
     { /* stack overflown */
-      for (; recommendedstack>=requiredstack; recommendedstack/=2)
+      for (; _recommendedstack>=requiredstack; _recommendedstack/=2)
       {
+        recommendedstack = (_recommendedstack + 7) & ~7;
 	sf = AllocMem(recommendedstack + sizeof(struct stackframe), MEMF_PUBLIC);
 	KPRINTF(("AllocMem(%ld) = %lx\n", recommendedstack + sizeof(struct stackframe), sf));
 	if (sf != NULL)
@@ -1081,6 +1089,10 @@ static void pushframe_68k(ULONG requiredstack, struct StackSwapStruct *sss, sigs
   sss->stk_Lower = sf + 1;
   (ULONG)sss->stk_Upper = (ULONG)sf->upper;
 
+  /* Enable stack usage tracking */
+  if (u.p_flag & SUSAGE_TRACKED)
+    __ix_set_stack_cookie((char *) sss->stk_Lower, (char *) sss->stk_Upper - (char *) sss->stk_Lower);
+
   KPRINTF(("used = %lx, ptr = %lx, lower = %lx, upper = %lx, limit = %lx\n",
 	   u.u_68k_stk_used, sss->stk_Pointer, sss->stk_Lower, sss->stk_Upper, u.u_68k_stk_limit ? *u.u_68k_stk_limit : NULL));
 
@@ -1093,7 +1105,7 @@ static void pushframe_68k(ULONG requiredstack, struct StackSwapStruct *sss, sigs
 static void pushframe_ppc(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup)
 {
   struct stackframe *sf;
-  ULONG recommendedstack;
+  ULONG recommendedstack, _recommendedstack;
   usetup;
 
   KPRINTF(("pushframe_ppc(%ld, %ld)\n", requiredstack, startup));
@@ -1105,17 +1117,18 @@ static void pushframe_ppc(ULONG requiredstack, struct StackSwapStruct *sss, sigs
       requiredstack = stk_minframe_ppc;
   }
 
-  recommendedstack=u.u_ppc_stk_max-u.u_ppc_stk_current;
-  if (recommendedstack<requiredstack)
-    recommendedstack=requiredstack;
+  _recommendedstack=u.u_ppc_stk_max-u.u_ppc_stk_current;
+  if (_recommendedstack<requiredstack)
+    _recommendedstack=requiredstack;
 
   for (;;)
   {
     sf = u.u_ppc_stk_spare; /* get a stackframe from the spares list */
     if (sf == NULL)
     { /* stack overflown */
-      for (; recommendedstack>=requiredstack; recommendedstack/=2)
+      for (; _recommendedstack>=requiredstack; _recommendedstack/=2)
       {
+        recommendedstack = (_recommendedstack + 7) & ~7;
 	sf = AllocMem(recommendedstack + sizeof(struct stackframe), MEMF_PUBLIC);
 	KPRINTF(("AllocMem(%ld) = %lx\n", recommendedstack + sizeof(struct stackframe), sf));
 	if (sf != NULL)
@@ -1147,6 +1160,10 @@ static void pushframe_ppc(ULONG requiredstack, struct StackSwapStruct *sss, sigs
   (void *)sss->stk_Pointer = (void *)sf->upper;
   sss->stk_Lower = sf + 1;
   (ULONG)sss->stk_Upper = (ULONG)sf->upper;
+
+  /* Enable stack usage tracking */
+  if (u.p_flag & SUSAGE_TRACKED)
+    __ix_set_stack_cookie((char *) sss->stk_Lower, (char *) sss->stk_Upper - (char *) sss->stk_Lower);
 
   KPRINTF(("used = %lx, ptr = %lx, lower = %lx, upper = %lx, limit = %lx\n",
 	   u.u_ppc_stk_used, sss->stk_Pointer, sss->stk_Lower, sss->stk_Upper, u.u_ppc_stk_limit ? *u.u_ppc_stk_limit : NULL));
@@ -1194,6 +1211,15 @@ static void popframes_68k(struct stackframe *sf, struct StackSwapStruct *sss)
       KPRINTF(("poping frame %lx-%lx \n", sf2 + 1, sf2->upper));
       u.u_68k_stk_current -= (char *)sf2->upper - (char *)(sf2 + 1);
     }
+
+  /* Track highest stack usage, if enabled */
+  if (u.p_flag & SUSAGE_TRACKED)
+  {
+    struct Task *me = SysBase->ThisTask;
+    size_t stackusage = __ix_get_stack_usage(me->tc_SPLower, (char *) me->tc_SPUpper - (char *) me->tc_SPLower);
+    if (stackusage > u.u_68k_stk_usage_highest)
+      u.u_68k_stk_usage_highest = stackusage;
+  }
 }
 
 static void popframes_ppc(struct stackframe *sf, struct StackSwapStruct *sss)
@@ -1229,6 +1255,15 @@ static void popframes_ppc(struct stackframe *sf, struct StackSwapStruct *sss)
       KPRINTF(("poping frame %lx-%lx \n", sf2 + 1, sf2->upper));
       u.u_ppc_stk_current -= (char *)sf2->upper - (char *)(sf2 + 1);
     }
+
+  /* Track highest stack usage, if enabled */
+  if (u.p_flag & SUSAGE_TRACKED)
+  {
+    struct ETask *etask = SysBase->ThisTask->tc_ETask;
+    size_t stackusage = __ix_get_stack_usage(etask->PPCSPLower, (char *) etask->PPCSPUpper - (char *) etask->PPCSPLower);
+    if (stackusage > u.u_ppc_stk_usage_highest)
+      u.u_ppc_stk_usage_highest = stackusage;
+  }
 }
 #else
 
@@ -1244,136 +1279,129 @@ static void popframes_ppc(struct stackframe *sf, struct StackSwapStruct *sss)
 #define stk_safezone    6144    /* into ixprefs? */
 #define stk_minframe    32768
 
-void clearstack() //68k use that
-{
- struct Task *me = SysBase->ThisTask;
- unsigned long tmp = (char *)(get_sp() - 256);  /* 256 bytes safety margin */
- memset(me->tc_SPLower+4, 0xdb, ((u_long)tmp - (u_long)me->tc_SPLower)-4); 
-}
 
 static void popframes(struct stackframe *sf, struct StackSwapStruct *sss);
 static void pushframe(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup);
 void __init_stk_limit(void **limit, unsigned long argbytes);
 void __stkrst_f(void);
 
-asm(" \n\
-	.globl  ___stkext \n\
-___stkext: \n\
-	moveml  d0/d1/a0/a1/a6,sp@- \n\
- 	subqw   #4,sp           | sigset_t \n\
-	pea	sp@ \n\
-	jbsr    _atomic_on \n\
-	subqw   #8,sp           | struct StackSwapStruct (8+4 from pea above) \n\
-	jbsr    _stkext \n\
-	tstl    d0 \n\
-	jeq     s_noext \n\
-	movel   _SysBase,a6 \n\
-	movel   sp,a0 \n\
-	jsr     a6@(-0x2dc)     | StackSwap(a0) \n\
-s_ret: \n\
-	jbsr    _atomic_off \n\
-	addqw   #4,sp           | StackSwapStruct is not copied \n\
-	moveml  sp@+,d0/d1/a0/a1/a6 \n\
-	rts \n\
-s_noext: \n\
-	addw    #12,sp \n\
-	jra     s_ret \n\
-\n\
-	.globl  ___stkext_f    | see above \n\
-___stkext_f: \n\
-	moveml  d0/d1/a0/a1/a6,sp@- \n\
-	subqw   #4,sp \n\
-	pea	sp@ \n\
-	jbsr    _atomic_on \n\
-	subqw   #8,sp \n\
-	jbsr    _stkext_f \n\
-	tstl    d0 \n\
-	jeq     sf_noext \n\
-	movel   _SysBase,a6 \n\
-	movel   sp,a0 \n\
-	jsr     a6@(-0x2dc) \n\
-sf_ret: \n\
-	jbsr    _atomic_off \n\
-	addqw   #4,sp \n\
-	moveml  sp@+,d0/d1/a0/a1/a6 \n\
-	rts \n\
-sf_noext: \n\
-	addw    #12,sp \n\
-	jra     sf_ret \n\
-\n\
-	.globl  ___stkext_startup \n\
-___stkext_startup: \n\
-	moveml  d0/d1/a0/a1/a6,sp@- \n\
-	subqw   #4,sp \n\
-	pea	sp@ \n\
-	jbsr    _atomic_on      | FIXME: Is this necessary/allowed that early? \n\
-	subqw   #8,sp \n\
-	jbsr    _stkext_startup \n\
-	tstl    d0 \n\
-	jeq     ss_noext \n\
-	movel   _SysBase,a6 \n\
-	movel   sp,a0 \n\
-	jsr     a6@(-0x2dc) \n\
-	jsr _clearstack \n\
-ss_ret: \n\
-	jbsr    _atomic_off     | FIXME: Is this necessary/allowed that early? \n\
-	addqw   #4,sp \n\
-	moveml  sp@+,d0/d1/a0/a1/a6 \n\
-	rts \n\
-ss_noext: \n\
-	addw    #12,sp \n\
-	jra     ss_ret \n\
- \n\
-	.globl  ___stkrst_f    | see above \n\
-___stkrst_f: \n\
-	moveml  d0/d1/a0/a1/a6,sp@- \n\
-	subqw   #4,sp \n\
-	pea	sp@ \n\
-	jbsr    _atomic_on \n\
-	subqw   #8,sp \n\
-	jbsr    _stkrst_f \n\
-	movel   _SysBase,a6 \n\
-	movel   sp,a0 \n\
-	jsr     a6@(-0x2dc) \n\
-	jbsr    _atomic_off \n\
-	addqw   #4,sp \n\
-	moveml  sp@+,d0/d1/a0/a1/a6 \n\
-	rts \n\
-\n\
-	.globl  ___stkrst \n\
-___stkrst: \n\
-	moveml  d0/d1/a0/a1/a6,sp@-         | preserve registers \n\
-	subqw   #4,sp           | make room for the signal mask \n\
-	pea	sp@ \n\
-	jbsr    _atomic_on      | disable all signals \n\
-	subqw   #8,sp           | make room for a StackSwapStruct \n\
-	jbsr    _stkrst         | calculate either target sp or StackSwapStruct \n\
-	tstl    d0              | set target sp? \n\
-	jeq     swpfrm          | jump if not \n\
-	movel   d0,a0           | I have a lot of preserved registers and \n\
-				| returnadresses on the stack. It's necessary \n\
-				| to copy them to the new location \n\
-	moveq   #6,d0           | 1 rts, 5 regs and 1 signal mask to copy (1+5+1)-1=6 \n\
-	lea     sp@(40:W),a1    | get address of uppermost byte+1 (1+5+1)*4+12=40 \n\
-	cmpl    a0,a1           | compare with target location \n\
-	jls     lp1             | jump if source<=target \n\
-	lea     a0@(-28:W),a0   | else start at lower bound (1+5+1)*4=28 \n\
-	lea     a1@(-28:W),a1 \n\
-	movel   a0,sp           | set sp to reserve the room \n\
-lp0:    movel   a1@+,a0@+       | copy with raising addresses \n\
-	dbra    d0,lp0          | as long as d0>=0. \n\
-	jra     endlp           | ready \n\
-lp1:    movel   a1@-,a0@-       | copy with falling addresses \n\
-	dbra    d0,lp1          | as long as d0>=0 \n\
-	movel   a0,sp           | finally set sp \n\
-	jra     endlp           | ready \n\
-swpfrm: movel   _SysBase,a6     | If sp wasn't set call StackSwap() \n\
-	movel   sp,a0 \n\
-	jsr     a6@(-0x2dc) \n\
-endlp:  jbsr    _atomic_off     | reenable signals \n\
-	addqw   #4,sp           | adjust sp \n\
-	moveml  sp@+,d0/d1/a0/a1/a6         | restore registers \n\
-	rts                     | and return \n\
+asm("
+	.globl  ___stkext
+___stkext:
+	moveml  d0/d1/a0/a1/a6,sp@-
+	subqw   #4,sp           | sigset_t
+	pea	sp@
+	jbsr    _atomic_on
+	subqw   #8,sp           | struct StackSwapStruct (8+4 from pea above)
+	jbsr    _stkext
+	tstl    d0
+	jeq     s_noext
+	movel   _SysBase,a6
+	movel   sp,a0
+	jsr     a6@(-0x2dc)     | StackSwap(a0)
+s_ret:
+	jbsr    _atomic_off
+	addqw   #4,sp           | StackSwapStruct is not copied
+	moveml  sp@+,d0/d1/a0/a1/a6
+	rts
+s_noext:
+	addw    #12,sp
+	jra     s_ret
+
+	.globl  ___stkext_f    | see above
+___stkext_f:
+	moveml  d0/d1/a0/a1/a6,sp@-
+	subqw   #4,sp
+	pea	sp@
+	jbsr    _atomic_on
+	subqw   #8,sp
+	jbsr    _stkext_f
+	tstl    d0
+	jeq     sf_noext
+	movel   _SysBase,a6
+	movel   sp,a0
+	jsr     a6@(-0x2dc)
+sf_ret:
+	jbsr    _atomic_off
+	addqw   #4,sp
+	moveml  sp@+,d0/d1/a0/a1/a6
+	rts
+sf_noext:
+	addw    #12,sp
+	jra     sf_ret
+
+	.globl  ___stkext_startup
+___stkext_startup:
+	moveml  d0/d1/a0/a1/a6,sp@-
+	subqw   #4,sp
+	pea	sp@
+	jbsr    _atomic_on      | FIXME: Is this necessary/allowed that early?
+	subqw   #8,sp
+	jbsr    _stkext_startup
+	tstl    d0
+	jeq     ss_noext
+	movel   _SysBase,a6
+	movel   sp,a0
+	jsr     a6@(-0x2dc)
+ss_ret:
+	jbsr    _atomic_off     | FIXME: Is this necessary/allowed that early?
+	addqw   #4,sp
+	moveml  sp@+,d0/d1/a0/a1/a6
+	rts
+ss_noext:
+	addw    #12,sp
+	jra     ss_ret
+
+	.globl  ___stkrst_f    | see above
+___stkrst_f:
+	moveml  d0/d1/a0/a1/a6,sp@-
+	subqw   #4,sp
+	pea	sp@
+	jbsr    _atomic_on
+	subqw   #8,sp
+	jbsr    _stkrst_f
+	movel   _SysBase,a6
+	movel   sp,a0
+	jsr     a6@(-0x2dc)
+	jbsr    _atomic_off
+	addqw   #4,sp
+	moveml  sp@+,d0/d1/a0/a1/a6
+	rts
+
+	.globl  ___stkrst
+___stkrst:
+	moveml  d0/d1/a0/a1/a6,sp@-         | preserve registers
+	subqw   #4,sp           | make room for the signal mask
+	pea	sp@
+	jbsr    _atomic_on      | disable all signals
+	subqw   #8,sp           | make room for a StackSwapStruct
+	jbsr    _stkrst         | calculate either target sp or StackSwapStruct
+	tstl    d0              | set target sp?
+	jeq     swpfrm          | jump if not
+	movel   d0,a0           | I have a lot of preserved registers and
+				| returnadresses on the stack. It's necessary
+				| to copy them to the new location
+	moveq   #6,d0           | 1 rts, 5 regs and 1 signal mask to copy (1+5+1)-1=6
+	lea     sp@(40:W),a1    | get address of uppermost byte+1 (1+5+1)*4+12=40
+	cmpl    a0,a1           | compare with target location
+	jls     lp1             | jump if source<=target
+	lea     a0@(-28:W),a0   | else start at lower bound (1+5+1)*4=28
+	lea     a1@(-28:W),a1
+	movel   a0,sp           | set sp to reserve the room
+lp0:    movel   a1@+,a0@+       | copy with raising addresses
+	dbra    d0,lp0          | as long as d0>=0.
+	jra     endlp           | ready
+lp1:    movel   a1@-,a0@-       | copy with falling addresses
+	dbra    d0,lp1          | as long as d0>=0
+	movel   a0,sp           | finally set sp
+	jra     endlp           | ready
+swpfrm: movel   _SysBase,a6     | If sp wasn't set call StackSwap()
+	movel   sp,a0
+	jsr     a6@(-0x2dc)
+endlp:  jbsr    _atomic_off     | reenable signals
+	addqw   #4,sp           | adjust sp
+	moveml  sp@+,d0/d1/a0/a1/a6         | restore registers
+	rts                     | and return
 ");
 
 
@@ -1430,9 +1458,8 @@ void __init_stk_limit(void **limit, unsigned long argbytes)
 /*
  * Free all spare stackframes
  */
-void freestack(void) // used in 68k
+void freestack(void)
 {
-  
   struct stackframe *sf, *s2;
   usetup;
   KPRINTF(("freestack\n"));
@@ -1455,7 +1482,6 @@ void __stkovf(void)
 
   u.u_stk_limit = NULL; /* disable stackextend from now on */
   for (;;) {
-	
     kill(getpid(), SIGSEGV); /* Ciao */
     Delay(50);
   }
@@ -1466,11 +1492,11 @@ void __stkovf(void)
  * and fill the StackSwapStruct structure.
  */
 static void pushframe(ULONG requiredstack, struct StackSwapStruct *sss, sigset_t *old, int startup)
-{ // used for 68k 
+{
   struct stackframe *sf;
   ULONG recommendedstack;
   usetup;
-  
+
   KPRINTF(("pushframe(%ld, %ld)\n", requiredstack, startup));
 
   if (!startup)
@@ -1582,17 +1608,11 @@ int stkext_f(struct StackSwapStruct sss, sigset_t old,
 	= &__stkrst_f; /* set returnaddress */
   return 1;
 }
-extern long __ixstack;
-static int get_stack_size(struct Process *proc, int stack) // 68k use that
+
+static int get_stack_size(struct Process *proc, int stack)
 {
   struct CommandLineInterface *CLI;
- 
-  if (stack <= STACKSIZE)
-  {
-		if (__ixstack)stack = __ixstack;
-		else
-		stack = 512000;
-  }
+
   if (stack < STACKSIZE)
     stack = STACKSIZE;
 
@@ -1608,8 +1628,6 @@ static int get_stack_size(struct Process *proc, int stack) // 68k use that
 }
 
 
-
-
 /*
  * Called at startup to set stack to a safe/reasonable value (which is
  * provided in d0). Check if there is a need for stack extension at startup,
@@ -1617,14 +1635,13 @@ static int get_stack_size(struct Process *proc, int stack) // 68k use that
  * as stkext_f.
  */
 int stkext_startup(struct StackSwapStruct sss, sigset_t old,
- long d0, long d1, long a0, long a1, long a6, long ret1) //68k use that
+ long d0, long d1, long a0, long a1, long a6, long ret1)
 {
   void *argtop, *callsp = &ret1 + 1;
   int cpsize, stack;
-
   usetup;
-  struct Task *me = SysBase->ThisTask;
-  if (!(stack = get_stack_size((struct Process*)me, d0)))
+
+  if (!(stack = get_stack_size((struct Process*)SysBase->ThisTask, d0)))
     return 0;
 
   argtop = (char *)callsp + u.u_stk_argbt;      /* Top of area with arguments */
@@ -1635,7 +1652,6 @@ int stkext_startup(struct StackSwapStruct sss, sigset_t old,
   pushframe(stack, &sss, &old, 1);
   *(char **)&sss.stk_Pointer -= cpsize;
   CopyMem(&old,sss.stk_Pointer, cpsize);
- 
   u.u_stk_used->savesp = (char *)callsp; /* store sp */
   *(void **)((char *)sss.stk_Upper - ((char *)argtop - (char *)callsp))
 	= &__stkrst_f; /* set returnaddress */
@@ -1652,8 +1668,7 @@ static void popframes(struct stackframe *sf, struct StackSwapStruct *sss)
   usetup;
 
   KPRINTF(("popframes\n"));
-  
-    ix_stack_usage();
+
   if (sf->next != NULL)
   {
     sss->stk_Lower = sf->next + 1;

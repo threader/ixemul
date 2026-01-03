@@ -58,25 +58,25 @@ __fioctl(struct file *f, unsigned int cmd, unsigned int inout,
 	unsigned int *pt = (unsigned int *)arg;
 	if (!IsInteractive(CTOBPTR(f->f_fh)))
 	  {
-	    int this_pos, eof_pos;
+	    off64_t this_pos, eof_pos;
 	    /* so this must be some file-oriented device, could be
 	     * a pipe, could be a normal file. Lets try to seek to
 	     * the eof, if we can, we know, how many characters there
 	     * are to be read. */
-	    this_pos = Seek(CTOBPTR(f->f_fh), 0, OFFSET_CURRENT);
+	    this_pos = Seek64(CTOBPTR(f->f_fh), 0LL, OFFSET_CURRENT);
 
-	    if (this_pos >= 0)
+	    if (this_pos >= 0LL)
 	      {
 		/* fine, the device seems at least to understand the
 		 * Seek-Packet */
-		eof_pos = Seek(CTOBPTR(f->f_fh), 0, OFFSET_END);
+		eof_pos = Seek64(CTOBPTR(f->f_fh), 0LL, OFFSET_END);
 
 		/* since this was a real seek, the device could have
 		 * signaled an error, if it just can't seek .. */
-		if (eof_pos >= 0)
+		if (eof_pos >= 0LL && (u_int64_t) (eof_pos - this_pos) < 0x100000000ULL)
 		  {
 		    *pt = eof_pos - this_pos;
-		    Seek(CTOBPTR(f->f_fh), this_pos, OFFSET_BEGINNING);
+		    Seek64(CTOBPTR(f->f_fh), this_pos, OFFSET_BEGINNING);
 		    result = 0;
 		    goto ret;
 		  }

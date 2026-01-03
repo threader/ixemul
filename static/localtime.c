@@ -304,7 +304,7 @@ register struct state * const   sp;
 		int             ttisstdcnt;
 		int             ttisgmtcnt;
 
-		i = read(fid, buf, sizeof buf); 
+		i = read(fid, buf, sizeof buf);
 		if (close(fid) != 0)
 			return -1;
 		p = buf;
@@ -1041,6 +1041,16 @@ const time_t * const    timep;
 	return &tm;
 }
 
+struct tm *
+localtime_r(timep, res)
+const time_t * const    timep;
+struct tm *             res;
+{
+	tzset();
+	localsub(timep, 0L, res);
+	return res;
+}
+
 /*
 ** gmtsub is to gmtime as localsub is to localtime.
 */
@@ -1087,6 +1097,15 @@ const time_t * const    timep;
 {
 	gmtsub(timep, 0L, &tm);
 	return &tm;
+}
+
+struct tm *
+gmtime_r(timep, utim)
+const time_t * const    timep;
+struct tm *             utim;
+{
+	gmtsub(timep, 0L, utim);
+	return utim;
 }
 
 #ifdef STD_INSPIRED
@@ -1214,6 +1233,14 @@ const time_t * const    timep;
 **              asctime(localtime(timer))
 */
 	return asctime(localtime(timep));
+}
+
+char *
+ctime_r(timep, buffer)
+const time_t * const    timep;
+char *                  buffer;
+{
+	return asctime_r(localtime(timep), buffer);
 }
 
 /*

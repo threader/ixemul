@@ -40,6 +40,9 @@
  *      @(#)cpu.h       7.7 (Berkeley) 6/27/91
  */
 
+#ifndef _MACHINE_CPU_H_
+#define _MACHINE_CPU_H_
+
 /*
  * Exported definitions unique to hp300/68k cpu support.
  */
@@ -190,3 +193,5 @@ Lskip:
 #define CACHE_CLR       (CACHE_ON)
 #define IC_CLEAR        (DC_WA|DC_BE|DC_ENABLE|IC_BE|IC_CLR|IC_ENABLE)
 #define DC_CLEAR        (DC_WA|DC_BE|DC_CLR|DC_ENABLE|IC_BE|IC_ENABLE)
+
+#endif /* _MACHINE_CPU_H_ */

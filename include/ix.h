@@ -117,7 +117,7 @@ int ix_chmod(char *name, int mode);
  * to the signals that arrived.
  */
 int ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd,
-	      struct timeval *timeout, long *mask);
+	      const struct timeval *timeout, long *mask);
 
 /* Use ix_wait instead of Wait(): this way ixemul will handle Ctrl-C correctly
  * for you and will also take care of ASYNC file streams, sending a SIGIO
@@ -250,6 +250,9 @@ long ix_set_long(unsigned long id, long value);
  */
 #define IXID_EXPAND_CMD_LINE    10
 
+/* Return/set extra flags for the user struct
+ */
+#define IXID_EXTRA_FLAGS        11
 
 /* CPU identifications: */
 #define IX_CPU_68000            0
@@ -259,6 +262,7 @@ long ix_set_long(unsigned long id, long value);
 #define IX_CPU_68040            4
 #define IX_CPU_68060            6
 
+#define IX_EF_RESERVED0         (1 << 0) /* Reserved, do not use */
 
 /* Duplicates and releases the socket "fd" to the TCP/IP stack so
  * other processes can use it. The return value should be used with
@@ -271,6 +275,11 @@ int ix_release_socket(int fdes);
  * of the socket() call.
  */
 int ix_obtain_socket(long id, int inet, int stream, int protocol);
+
+struct user;
+void ix_user_release_sockets(struct user *mu);
+int ix_user_clone_parent(struct user *pu, struct user *mu);
+void ix_user_cleanup(struct user *mu);
 
 /* Structure for OS independent semaphores. The 124 bytes buffer is
  * big enough to store an AmigaOS or a p.OS semaphore and leaves enough
@@ -285,6 +294,9 @@ struct ix_mutex
   char ix_mutex_buf[124];
 };
 
+
+/* Internal function to initialize a mutex */
+void i_mutex_init(struct ix_mutex *mutex);
 
 /* Lock this mutex. Locks may be nested!
  * Returns 0 if succeeds, -1 if it fails. In case of failure, errno will

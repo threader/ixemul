@@ -48,6 +48,7 @@ static char rcsid[] = "$NetBSD: fgets.c,v 1.5 1995/03/25 02:50:04 jtc Exp $";
 
 #include <stdio.h>
 #include <string.h>
+#include "local.h"
 
 /*
  * Read at most n-1 characters from the given file.

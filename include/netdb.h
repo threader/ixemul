@@ -38,6 +38,8 @@
 #ifndef _NETDB_H_
 #define _NETDB_H_
 
+#include <sys/cdefs.h>
+
 #define _PATH_HEQUIV            "/etc/hosts.equiv"
 #define _PATH_HOSTS             "/etc/hosts"
 #define _PATH_NETWORKS          "/etc/networks"
@@ -93,18 +95,22 @@ struct  protoent {
 
 /*
  * Error return codes from gethostbyname() and gethostbyaddr()
- * (left in extern int h_errno).
  */
 
-extern int h_errno;
+#ifndef KERNEL
+__BEGIN_DECLS
+extern int *__h_errno_location (void) __THROW __attribute__ ((__const__));
+#ifndef h_errno
+#define h_errno (*__h_errno_location ())
+#endif
+__END_DECLS
+#endif
 
 #define HOST_NOT_FOUND  1 /* Authoritative Answer Host not found */
 #define TRY_AGAIN       2 /* Non-Authoritive Host not found, or SERVERFAIL */
 #define NO_RECOVERY     3 /* Non recoverable errors, FORMERR, REFUSED, NOTIMP */
 #define NO_DATA         4 /* Valid name, no data record of requested type */
 #define NO_ADDRESS      NO_DATA         /* no address, look for MX record */
-
-#include <sys/cdefs.h>
 
 __BEGIN_DECLS
 void            endhostent __P((void));

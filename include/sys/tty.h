@@ -33,6 +33,9 @@
  *      @(#)tty.h       7.10 (Berkeley) 6/26/91
  */
 
+#ifndef _SYS_TTY_H_
+#define _SYS_TTY_H_
+
 #include <sys/termios.h>
 
 /*
@@ -172,3 +175,5 @@ struct speedtab {
 /* symbolic sleep message strings */
 extern   char ttyin[], ttyout[], ttopen[], ttclos[], ttybg[], ttybuf[];
 #endif
+
+#endif /* _SYS_TTY_H_ */

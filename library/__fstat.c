@@ -1,12 +1,13 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
  *  License as published by the Free Software Foundation; either
  *  version 2 of the License, or (at your option) any later version.
- * 
+ *
  *  This library is distributed in the hope that it will be useful,
  *  but WITHOUT ANY WARRANTY; without even the implied warranty of
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
@@ -36,9 +37,7 @@
 #include "ixemul.h"
 #include "kprintf.h"
 
-#ifndef ACTION_EXAMINE_FH
-#define ACTION_EXAMINE_FH 1034
-#endif
+extern ULONG datestamp2utc(const struct DateStamp *ds);
 
 /************************************************************************/
 /*                                                                      */
@@ -49,13 +48,17 @@
 int
 __fstat(struct file *f)
 {
-  long len, pos, bytesperblock;
+#if 1
+  return __fstat64(f);
+#else
+  QUAD len, pos;
+  long bytesperblock;
   struct FileInfoBlock *fib;
   struct InfoData *info;
   BPTR lock;
   int omask;
   BOOL res;
-  int is_interactive = IsInteractive(CTOBPTR(f->f_fh));
+  int is_interactive;
   struct stat *st = &f->f_stb;
   usetup;
 
@@ -70,10 +73,12 @@ __fstat(struct file *f)
   /* take special care of NIL:, /dev/null and friends ;-) */
   if (HANDLER_NIL(f))
     {
+      bzero(st, sizeof(*st));
+      st->st_ino = INO_DEV_NULL;
       st->st_mode = S_IFCHR | 0777;
       st->st_nlink = 1;
       st->st_blksize = ix.ix_fs_buf_factor * 512;
-      st->st_blocks = 0;
+      //st->st_blocks = 0;
       goto end;
     }
 
@@ -82,6 +87,8 @@ __fstat(struct file *f)
   fib  = alloca (sizeof (*fib) + 2);
   fib  = LONG_ALIGN (fib);
   fib->fib_OwnerUID = fib->fib_OwnerGID = 0;
+
+  is_interactive = IsInteractive(CTOBPTR(f->f_fh));
 
   /* we now have two possibilities.. either the filesystem understands the
    * new ACTION_EXAMINE_FH packet, or we have to do some guesses at fields.. */
@@ -106,7 +113,7 @@ __fstat(struct file *f)
 	 don't know yet about ST_PIPEFILE. So console windows claim they're
 	 plain files... Until this problem is fixed in a majority of
 	 handlers, do an explicit SEEK here to find those fakers.. */
-      if (is_interactive || Seek(CTOBPTR(f->f_fh), 0, OFFSET_CURRENT) == -1)
+      if (is_interactive || Seek64(CTOBPTR(f->f_fh), 0LL, OFFSET_CURRENT) == -1)
 	st->st_mode = (st->st_mode & ~S_IFREG) | S_IFCHR;
 
       /* some kind of a default-size for directories... */
@@ -116,10 +123,7 @@ __fstat(struct file *f)
       st->st_ino = get_unique_id(NULL, f->f_fh);
       st->st_atime =
       st->st_ctime =
-      st->st_mtime = OFFSET_FROM_1970 * 24 * 3600 + ix_get_gmt_offset() +
-				  fib->fib_Date.ds_Days * 24 * 60 * 60 +
-				  fib->fib_Date.ds_Minute * 60 +
-				  fib->fib_Date.ds_Tick/TICKS_PER_SECOND;
+      st->st_mtime = datestamp2utc(&fib->fib_Date);
       /* in a try to count the blocks used for filemanagement, we add one for
        * the fileheader. Note, that this is wrong for large files, where there
        * are some extension-blocks as well */
@@ -129,11 +133,14 @@ __fstat(struct file *f)
     {
       /* ATTENTION: see lseek.c for Bugs in Seek() and ACTION_SEEK ! */
       /* seek to EOF */
-      pos = (is_interactive ? -1 : Seek(CTOBPTR(f->f_fh), 0, OFFSET_END));
+      pos = (is_interactive ? -1 : Seek64(CTOBPTR(f->f_fh), 0LL, OFFSET_END));
       if (pos >= 0)
-	len = Seek(CTOBPTR(f->f_fh), pos, OFFSET_BEGINNING);
+	len = Seek64(CTOBPTR(f->f_fh), pos, OFFSET_BEGINNING);
       else
-	len = 0;
+	len = 0LL;
+
+      /* Be consistent with dos.library 64-bit support - Piru */
+      if (len > 0x7fffffff) len = 0;
 
       bzero (st, sizeof(struct stat));
 
@@ -155,7 +162,7 @@ __fstat(struct file *f)
       st->st_dev = (dev_t)(long)st->st_handler; /* truncate to 16 bit */
       /* yet another kludge.. if we call this with different descriptors, we
        * should get different inode numbers.. grmpf.. */
-      st->st_ino = (ino_t)~(long)(f->f_fh);
+      st->st_ino = normalize_ino((ino_t)~(long)(f->f_fh));
       st->st_nlink = 1; /* for now no problem.. 2.0... */
       /* len could be -1, if the device doesn't allow seeking.. */
       st->st_size = len >= 0 ? len : 0;
@@ -190,8 +197,8 @@ __fstat(struct file *f)
   if (res && bytesperblock)
     {
       st->st_blksize = bytesperblock;
-  if (!is_interactive && S_ISREG(st->st_mode))
-	st->st_blksize *= ix.ix_fs_buf_factor;
+      if(!is_interactive && S_ISREG(st->st_mode))
+   st->st_blksize *= ix.ix_fs_buf_factor;
       if (!st->st_blocks) 
 	st->st_blocks = ((st->st_size + bytesperblock - 1) / bytesperblock);
       else
@@ -207,4 +214,5 @@ end:
   __release_file (f);
   syscall (SYS_sigsetmask, omask);
   return 0;
+#endif
 }

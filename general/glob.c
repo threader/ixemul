@@ -622,6 +622,7 @@ glob3(pathbuf, pathend, pattern, restpattern, pglob)
 				if (MyEmulHandle->EmulCallDirect68k((APTR)&gate) ||
 				    pglob->gl_flags & GLOB_ERR)
 					return (GLOB_ABEND);
+				return(0);
 			}
 #endif
 			if (pglob->gl_errfunc(buf, errno) ||

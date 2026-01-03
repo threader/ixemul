@@ -22,6 +22,9 @@
  * definitions for kernel.
  */
 
+#ifndef _NETINET_IN_SYSTM_H_
+#define _NETINET_IN_SYSTM_H_
+
 /*
  * Network types.
  *
@@ -38,3 +41,5 @@ typedef u_long  n_time;                 /* ms since 00:00 GMT, byte rev */
 #ifdef _KERNEL
 n_time  iptime();
 #endif
+
+#endif /* _NETINET_IN_SYSTM_H_ */

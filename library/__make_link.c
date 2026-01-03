@@ -16,11 +16,13 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: __make_link.c,v 1.1.1.1 2005/03/15 15:57:09 laire Exp $
+ *  $Id: __make_link.c,v 1.3 2020/03/01 23:10:46 piru Exp $
  */
 
 #define _KERNEL
 #include "ixemul.h"
+#include <string.h>
+#include <alloca.h>
 
 #ifndef ACTION_MAKE_LINK
 #define ACTION_MAKE_LINK 1021
@@ -81,12 +83,18 @@ __make_link (char *path, BPTR targ, int mode)
 
   omask = syscall (SYS_sigsetmask, ~0);
   result = MakeLink(buf, targ, mode);
-  syscall (SYS_sigsetmask, omask);
 
   if (result == 0)
     {
-      errno = __ioerr_to_errno (IoErr ());
+      LONG ioerr = IoErr();
+      /* If the filesystem (hello SFS) is stupid enough to return some
+         weird error convert it to ERROR_OBJECT_EXISTS. - Piru */
+      if (ioerr == ERROR_IS_SOFT_LINK)
+        ioerr = ERROR_OBJECT_EXISTS;
+      errno = __ioerr_to_errno (ioerr);
     }
+
+  syscall (SYS_sigsetmask, omask);
 
   return result ? 0 : -1;
 }

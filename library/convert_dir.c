@@ -2,6 +2,7 @@
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
  *  Portions Copyright (C) 1994 Rafael W. Luebbert
+ *  Portions Copyright (C) 2020 Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -22,6 +23,8 @@
 #include "ixemul.h"
 #include "kprintf.h"
 #include <string.h>
+#include <alloca.h>
+#include <dirent.h>
 
 extern int __mread (), __mclose ();
 
@@ -29,9 +32,9 @@ extern int __mread (), __mclose ();
 
 /* we're writing records that look like this to the `file' */
 struct file_dir {
-  long  fd_key;
-  long  fd_isdir;
-  long  fd_namelen;     /* padded to even size, thus perhaps zero padded */
+  uint32_t fd_key;
+  uint32_t fd_dtype;
+  uint32_t fd_namelen;     /* padded to even size, thus perhaps zero padded */
   char  fd_name[0];     /* fd_namelen bytes of filename */
 };
 
@@ -40,7 +43,7 @@ struct buffer {
   int  buf_size;
 };
 
-static int add_item(struct buffer *buf, long key, char *name, int is_dir)
+static int add_item(struct buffer *buf, uint32_t key, char *name, uint32_t dtype)
 {
   int len = strlen (name);
   struct file_dir *fd;
@@ -67,7 +70,7 @@ static int add_item(struct buffer *buf, long key, char *name, int is_dir)
 
   fd = (struct file_dir *)buf->bp;
   fd->fd_key = key;
-  fd->fd_isdir = is_dir;
+  fd->fd_dtype = dtype;
   fd->fd_namelen = len;
   /* watch out for mc68000: don't let bp ever get odd ! */
   if (fd->fd_namelen & 1)
@@ -77,6 +80,26 @@ static int add_item(struct buffer *buf, long key, char *name, int is_dir)
   bcopy (name, fd->fd_name, len);
   buf->bp += fd->fd_namelen + sizeof (struct file_dir);
   return 0;
+}
+
+static UBYTE fibtypetodtype(LONG type)
+{
+  switch (type)
+  {
+    case ST_ROOT:
+    case ST_USERDIR:
+    case ST_LINKDIR:
+      return DT_DIR;
+    case ST_SOFTLINK:
+      return DT_LNK;
+    case ST_FILE:
+    case ST_LINKFILE:
+      return DT_REG;
+    case ST_PIPEFILE:
+      return DT_FIFO;
+    default:
+      return DT_UNKNOWN;
+  }
 }
 
 /*
@@ -110,9 +133,9 @@ char *convert_dir (struct file *f, char *name, int omask)
 
       /* put two dummy entries here.. some BSD code relies on the fact that
        * it can safely skip the first two `.' and `..' entries ;-)) */
-      if (add_item(&buf, 1, ".", 1))
+      if (add_item(&buf, 1, ".", DT_DIR))
 	goto do_return;
-      if (add_item(&buf, 2, "..", 1))
+      if (add_item(&buf, 2, "..", DT_DIR))
 	goto do_return;
 
       dl = LockDosList(LDF_ASSIGNS | LDF_VOLUMES | LDF_READ);
@@ -128,25 +151,33 @@ char *convert_dir (struct file *f, char *name, int omask)
 #endif
 	  memcpy(name, s + 1, *s);
 	  name[*s] = 0;
-	  if (add_item(&buf, i++, name, 1))
+	  if (add_item(&buf, i++, name, DT_DIR))
 	    break;
 	}
       UnLockDosList(LDF_ASSIGNS | LDF_VOLUMES | LDF_READ);
       if (dl)
-	goto do_return;
+	{
+	  kfree (buf.buf);
+	  goto do_return;
+	}
       strcpy(pathname, "/");
       goto read_directory;
     }
   else if (lock > 0)
     {
       rc0 = Examine (lock, fib);
-      NameFromLock(lock, pathname, sizeof(pathname));
+      if (!NameFromLock(lock, pathname, sizeof(pathname)))
+	{
+	  kfree (buf.buf);
+	  errno = EIO;
+	  goto do_return;
+	}
 
       /* put two dummy entries here.. some BSD code relies on the fact that
        * it can safely skip the first two `.' and `..' entries ;-)) */
-      if (add_item(&buf, 1, ".", 1))
+      if (add_item(&buf, 1, ".", DT_DIR))
 	goto do_return;
-      if (add_item(&buf, 2, "..", 1))
+      if (add_item(&buf, 2, "..", DT_DIR))
 	goto do_return;
 
       /* don't include the dir-information into the file, *ix doesn't either. */
@@ -158,8 +189,8 @@ char *convert_dir (struct file *f, char *name, int omask)
 	      {
 		/* if a signal is pending that was not blocked before entry to
 		 * open(), break here and return with EINTR */
-		errno = EINTR;
 		kfree (buf.buf);
+		errno = EINTR;
 		goto do_return;
 	      }
 
@@ -168,30 +199,33 @@ char *convert_dir (struct file *f, char *name, int omask)
 	    if (!rc0)
 	      break;
 
-	    if (add_item(&buf, (long)get_unique_id(lock, NULL),
-			 fib->fib_FileName, fib->fib_DirEntryType > 0))
+	    if (add_item(&buf, get_unique_id(lock, NULL),
+			 fib->fib_FileName, fibtypetodtype(fib->fib_DirEntryType)))
 	      goto do_return;
 	  }
 
 read_directory:
-      /* fine.. fill out the memory file object */
-      f->f_type         = DTYPE_MEM;
-      f->f_mf.mf_offset = 0;
-      f->f_mf.mf_buffer = buf.buf;
-      f->f_read         = __mread;
-      f->f_close        = __mclose;
-      f->f_ioctl        = 0;
-      f->f_select       = 0;
-      f->f_stb.st_size  = buf.bp - buf.buf;
       /*
        * have to use kmalloc() instead of malloc(), because this is no task-private
        * data, it could (in the future) be shared by other tasks
        */
-      f->f_name = (void *)kmalloc(strlen(pathname) + 2);
-      if (f->f_name)
+      name = (void *)kmalloc(strlen(pathname) + 2);
+      if (name)
       {
-	char *p = strchr(pathname, ':');
+	char *p;
 
+	/* fine.. fill out the memory file object */
+	f->f_type         = DTYPE_MEM;
+	f->f_name         = name;
+	f->f_mf.mf_offset = 0;
+	f->f_mf.mf_buffer = buf.buf;
+	f->f_read         = __mread;
+	f->f_close        = __mclose;
+	f->f_ioctl        = 0;
+	f->f_select       = 0;
+	f->f_stb.st_size  = buf.bp - buf.buf;
+
+	p = strchr(pathname, ':');
 	if (p)
 	{
 	  *p = f->f_name[0] = '/';
@@ -202,12 +236,17 @@ read_directory:
 	  strcpy(f->f_name, pathname);
 	}
       }
+      else
+      {
+	kfree (buf.buf);
+	errno = ENOMEM;
+      }
 
       /* NOTE: the rest of the stb should be ok from the previous stat() in
        *       open() */
       if (lock)
 	__unlock(lock);
-      return f->f_name;
+      return name;
     }
   else
     {

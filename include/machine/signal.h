@@ -5,4 +5,4 @@
 
 #include <m68k/signal.h>
 
-#endif
+#endif /* _MACHINE_SIGNAL_H_ */

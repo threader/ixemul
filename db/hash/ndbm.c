@@ -207,7 +207,7 @@ dbm_error(db)
 	HTAB *hp;
 
 	hp = (HTAB *)db->internal;
-	return (hp->errno);
+	return (hp->_errno);
 }
 
 extern int
@@ -217,7 +217,7 @@ dbm_clearerr(db)
 	HTAB *hp;
 
 	hp = (HTAB *)db->internal;
-	hp->errno = 0;
+	hp->_errno = 0;
 	return (0);
 }
 

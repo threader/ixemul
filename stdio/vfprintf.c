@@ -36,7 +36,7 @@
 
 #if defined(LIBC_SCCS) && !defined(lint)
 /*static char *sccsid = "from: @(#)vfprintf.c   5.50 (Berkeley) 12/16/92";*/
-static char *rcsid = "$Id: vfprintf.c,v 1.3 2006/02/15 20:27:22 piru Exp $";
+static char *rcsid = "$Id: vfprintf.c,v 1.7 2021/02/14 20:24:29 piru Exp $";
 #endif /* LIBC_SCCS and not lint */
 
 /*
@@ -50,6 +50,7 @@ static char *rcsid = "$Id: vfprintf.c,v 1.3 2006/02/15 20:27:22 piru Exp $";
 
 #include <sys/types.h>
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,6 +132,7 @@ __sbprintf(fp, fmt, ap)
 
 static char *cvt __P((double, int, int, char *, int *, int, int *));
 static int exponent __P((char *, int, int));
+extern void __freedtoa __P((char *));
 
 #else /* no FLOATING_POINT */
 
@@ -185,7 +187,9 @@ vfprintf(fp, fmt0, ap)
 	int expsize = 0;        /* character count for expstr */
 	int ndig;               /* actual number of digits returned by cvt */
 	char expstr[7];         /* buffer for exponent string */
+	char *dtoa = NULL;
 #endif
+	void *tempbuffer = NULL;
 
 #ifdef __GNUC__                 /* gcc has builtin quad type (long long) SOS */
 #define quad_t    long long
@@ -395,9 +399,24 @@ reswitch:       switch (ch) {
 		case 't':
 			flags |= LONGINT;
 			goto rflag;
+		case 'C':
+			flags |= LONGINT;
+			/*FALLTHROUGH*/
 		case 'c':
-			*(cp = buf) = my_va_arg(ap, int);
-			size = 1;
+			if (flags & LONGINT) {
+				mbstate_t ps;
+				wchar_t wc = my_va_arg(ap, wchar_t);
+				memset(&ps, 0, sizeof(ps));
+				cp = buf;
+				size = wcrtomb(cp, wc, &ps);
+				if (size == -1) {
+					*cp = '?';
+					size = 1;
+				}
+			} else {
+				*(cp = buf) = my_va_arg(ap, int);
+				size = 1;
+			}
 			sign = '\0';
 			break;
 		case 'D':
@@ -445,8 +464,11 @@ reswitch:       switch (ch) {
 			}
 
 			flags |= FPT;
-			cp = cvt(_double, prec, flags, &softsign,
+			if (dtoa)
+				__freedtoa(dtoa);
+			dtoa = cvt(_double, prec, flags, &softsign,
 				&expt, ch, &ndig);
+			cp = dtoa;
 			if (ch == 'g' || ch == 'G') {
 				if (expt <= -4 || expt > prec)
 					ch = (ch == 'g') ? 'e' : 'E';
@@ -510,25 +532,82 @@ reswitch:       switch (ch) {
 			flags |= HEXPREFIX;
 			ch = 'x';
 			goto nosign;
+		case 'S':
+			flags |= LONGINT;
+			/*FALLTHROUGH*/
 		case 's':
-			if ((cp = my_va_arg(ap, char *)) == NULL)
-				cp = "(null)";
-			if (prec >= 0) {
-				/*
-				 * can't use strlen; can only look for the
-				 * NUL in the first `prec' characters, and
-				 * strlen() will go further.
-				 */
-				char *p = memchr(cp, 0, prec);
+			if (flags & LONGINT) {
+				mbstate_t ps;
+				const wchar_t *pt, *p;
+				wchar_t wc;
+				if ((pt = my_va_arg(ap, wchar_t *)) == NULL)
+					pt = L"(null)";
 
-				if (p != NULL) {
-					size = p - cp;
-					if (size > prec)
+				/*
+				 * This gets a bit tricky as precision is
+				 * bytes here instead of chars. We need to
+				 * parse the multibyte chars and see how
+				 * many bytes they would produce.
+				 *
+				 * Note that '%ls' must only output full
+				 * multichar sequences.
+				 */
+				memset(&ps, 0, sizeof(ps));
+				size = 0;
+				for (p = pt; (wc = *p); p++) {
+					size_t rc = wcrtomb(buf, wc, &ps);
+					if (rc == (size_t) -1)
+						rc = 1; /* output '?' */
+					if (prec >= 0 && size + rc > prec)
+						break;
+					size += rc;
+				}
+
+				/*
+				 * Ugly but easy way to handle this. Oh well, sue
+				 * me... - Piru
+				 */
+				if (size > sizeof(buf))
+					cp = tempbuffer = malloc(size);
+				else
+					cp = buf;
+				if (cp) {
+					int tsize = 0;
+					char *ptr = cp;
+					memset(&ps, 0, sizeof(ps));
+					for (p = pt; tsize < size; p++) {
+						size_t rc = wcrtomb(ptr, *p, &ps);
+						if (rc == (size_t) -1) {
+							*ptr = '?';
+							rc = 1;
+						}
+						ptr += rc;
+						tsize += rc;
+					}
+				} else {
+					/* Out of memory. not much we can do... */
+					cp = ""; size = 0;
+				}
+			} else {
+				if ((cp = my_va_arg(ap, char *)) == NULL)
+					cp = "(null)";
+				if (prec >= 0) {
+					/*
+					 * can't use strlen; can only look for the
+					 * NUL in the first `prec' characters, and
+					 * strlen() will go further.
+					 */
+					char *p = memchr(cp, 0, prec);
+
+					if (p != NULL) {
+						size = p - cp;
+						if (size > prec)
+							size = prec;
+					} else
 						size = prec;
 				} else
-					size = prec;
-			} else
-				size = strlen(cp);
+					size = strlen(cp);
+			}
 			sign = '\0';
 			break;
 		case 'U':
@@ -713,10 +792,21 @@ number:                 if ((dprec = prec) >= 0)
 		ret += width > realsz ? width : realsz;
 
 		FLUSH();        /* copy out the I/O vectors */
+
+		if (tempbuffer) {
+			free(tempbuffer);
+			tempbuffer = NULL;
+		}
 	}
 done:
 	FLUSH();
 error:
+	if (tempbuffer)
+		free(tempbuffer);
+#ifdef FLOATING_POINT
+	if (dtoa)
+		__freedtoa(dtoa);
+#endif
 	return (__sferror(fp) ? EOF : ret);
 	/* NOTREACHED */
 }

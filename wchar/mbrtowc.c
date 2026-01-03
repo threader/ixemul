@@ -1,116 +1,115 @@
 #define _KERNEL
 #include "ixemul.h"
 #include <wchar.h>
-#include <stddef.h>
 #include <errno.h>
 
-size_t mbrtowc(wchar_t *wcp, const char *s, size_t n, mbstate_t *ps)
+size_t mbrtowc(wchar_t *pwc, const char *s, size_t n, mbstate_t *ps)
 {
 	usetup;
+	size_t i;
 
-	int r = -1;
-	wchar_t c = 0;
-
-	if (s == NULL)
+	if(!ps)
 	{
-		wcp = NULL;
-		s = "";
-		n = 1;
+		ps = &u_ptr->u_is;
 	}
 
-	if (n == 0)
+	if(!s)
 	{
-		r = -2;
-	}
-	else
-	{
-		int c1 = *s++;
-
-		if ((c1 & 0x80) == 0)
+		if(ps->count)
 		{
-			c = c1;
-			r = 1;
-		}
-		else if ((c1 & 0xc0) != 0xc0)
-		{
-			// Invalid
-		}
-		else if (n == 1)
-		{
-			r = -2;
+			errno = EILSEQ;
+			return (size_t) - 1;
 		}
 		else
 		{
-			int c2 = *s++;
+			ps->count = ps->sofar = 0;
+			return 0;
+		}
+	}
 
-			if ((c2 & 0xc0) != 0x80)
-			{
-				// Invalid
-			}
-			else if ((c1 & 0x20) == 0)
-			{
-				c = ((c1 & 0x1f) << 6) | (c2 & 0x3f);
-				r = 2;
-			}
-			else if (n == 2)
-			{
-				r = -2;
-			}
-			else
-			{
-				int c3 = *s++;
+	for(i = 0; i < n; ++i)
+	{
+		unsigned char c = s[i];
 
-				if ((c3 & 0xc0) != 0x80)
+		if(ps->count)
+		{
+			/* we have an unfinished multibyte sequence */
+			if((c & 0xc0) != 0x80)
+			{
+				errno = EILSEQ;
+				ps->count = 0;
+				return (size_t) -1;
+			}
+
+			ps->sofar = (ps->sofar << 6) + (c & 0x3f);
+
+			if(!--ps->count)
+			{
+				if(pwc)
 				{
-					// Invalid
+					*pwc = ps->sofar;
+					++pwc;
 				}
-				else if ((c1 & 0x10) == 0)
+
+				if (ps->sofar)
 				{
-					c = ((c1 & 0x0f) << 12) | ((c2 & 0x3f) << 6) | (c3 & 0x3f);
-					r = 3;
-				}
-				else if (n == 3)
-				{
-					r = -2;
+					ps->sofar = 0;
+					return i + 1;
 				}
 				else
 				{
-					int c4 = *s;
+					ps->count = ps->sofar = 0;
+					return 0;
+				}
+			}
+		}
+		else
+		{
+			if(c & 0x80)
+			{
+				/* multibyte ? */
+				unsigned char x = c << 1;
+				unsigned char cnt = 0;
 
-					if ((c3 & 0xc0) != 0x80)
-					{
-						// Invalid
-					}
-					else if ((c1 & 0x08) == 0)
-					{
-						c = ((c1 & 0x07) << 18) | ((c2 & 0x3f) << 12) |
-							((c3 & 0x3f) << 6) | (c4 & 0x3f);
-						r = 4;
-					}
-					else
-					{
-						// Invalid
-					}
+				while(x & 0x80)
+				{
+					x <<= 1;
+					++cnt;
+				}
+
+				if(!cnt || cnt > 5)
+				{
+					errno = EILSEQ;
+					ps->count = 0;
+					return (size_t) -1;
+				}
+
+				ps->sofar = x >> (cnt + 1);
+				ps->count = cnt;
+			}
+			else
+			{
+				ps->sofar = c;
+
+				if(pwc)
+				{
+					*pwc = ps->sofar;
+					++pwc;
+				}
+
+				if(ps->sofar)
+				{
+					ps->sofar = 0;
+					return i+1;
+				}
+				else
+				{
+					ps->count = ps->sofar = 0;
+					return 0;
 				}
 			}
 		}
 	}
 
-	if (r >= 0)
-	{
-		if (r == 0)
-			c = 0;
-
-		if (c == 0)
-			r = 0;
-
-		if (wcp)
-			*wcp = c;
-	}
-	else if (r == -1)
-	{
-		errno = EILSEQ;
-	}
-
-	return (size_t)r;
+	return n;
 }

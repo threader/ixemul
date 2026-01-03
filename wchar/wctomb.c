@@ -1,18 +1,9 @@
 #include <stdlib.h>
 #include <wchar.h>
 
-int wctomb(char *s, wchar_t c)
+/* from stdlib.h */
+#undef wctomb
+int wctomb(char *pwc, wchar_t s)
 {
-	int r;
-
-	if (s == NULL)
-	{
-		r = 0;
-	}
-	else
-	{
-		r = (int)wcrtomb(s, c, NULL);
-	}
-
-	return r;
+	return wcrtomb(pwc, s, NULL);
 }

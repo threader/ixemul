@@ -21,6 +21,10 @@
 #include <string.h>
 #include "ixemul.h"
 
+#if USE_BPF
+extern int chk_berkeleypacketfilter(const char *name);
+#endif
+
 #if 0
 
 struct lock_vec {
@@ -48,7 +52,7 @@ __lock_func (struct lockinfo *info, struct lock_vec *lv, int *error)
   return lv->resolve_last;
 }
 
-BPTR __lock (char *name, int mode)
+BPTR __lock (const char *name, int mode)
 {
   struct lock_vec lv;
 
@@ -58,7 +62,7 @@ BPTR __lock (char *name, int mode)
   return __plock (name, __lock_func, &lv);
 }
 
-BPTR __llock (char *name, int mode)
+BPTR __llock (const char *name, int mode)
 {
   struct lock_vec lv;
 
@@ -94,25 +98,31 @@ static int is_special_name(const char *name)
   return 0;
 }
 
-BPTR __lock (char *name, int mode)
+BPTR __lock (const char *name, int mode)
 {
   BPTR lock;
   APTR win;
-  char *buf = alloca(strlen(name) + 4);
+  char *buf;
+#if USE_BPF
+  if (chk_berkeleypacketfilter(name) > -1)
+  {
+    SetIoErr(4242);
+    return 0;
+  }
+#endif
+  buf = alloca(strlen(name) + 4);
   buf = ix_to_ados(buf, name);
- 
   if (is_special_name(buf))
     return 0;
-   //kprintf ("%s %s\n",buf,name);
   win = ((struct Process *)SysBase->ThisTask)->pr_WindowPtr;
   ((struct Process *)SysBase->ThisTask)->pr_WindowPtr = (APTR)-1;
   lock = Lock(buf, mode);
   if (lock == 0)
     {
-	  //kprintf("lock cant get\n");
       LONG err = IoErr();
       if (err == ERROR_OBJECT_NOT_FOUND)
         {
+#warning "Currently only works for ../../../../ not something/../../../.. or ../../../../something"
 	  buf = check_root(buf);
 	  if (buf)
 	    {
@@ -133,97 +143,89 @@ BPTR __lock (char *name, int mode)
   return lock;
 }
 
-BPTR __llock (char *name, int mode)
+static BPTR __internal__llock (char *buf, int mode)
 {
-  struct DevProc *dvp;
-  char *buf = alloca(strlen(name) + 4);
-  //char buf2[256] __attribute__((aligned(4)));
-  char *buf2 =AllocVec(257,0); 
-  BPTR lock = 0;
+  char *filepos, oldchar, *buf2;
+  BPTR dirlock, lock = 0;
+  struct FileLock *fl;
+  struct DosList *dl;
   LONG error;
-  const char *p;
-  char *q;
   int len;
   APTR win;
-  int retry = 0;
-  int last_err = 0;
 
-  buf = ix_to_ados(buf, name);
+  if (is_special_name(buf))
+    {
+      // IoErr has been set to special value here
+      return 0;
+    }
+
+  filepos = FilePart(buf);
+  len = strlen(filepos);
+  if (len > 255)
+    {
+      SetIoErr(ERROR_LINE_TOO_LONG);
+      return 0;
+    }
 
   win = ((struct Process *)SysBase->ThisTask)->pr_WindowPtr;
   ((struct Process *)SysBase->ThisTask)->pr_WindowPtr = (APTR)-1;
 
-  do
-  {
-//dprintf("llock(%s)\n", buf);
-    if (is_special_name(buf))
+#warning "Currenly doesn't handle multiassign - to implement would need to dup dos/Lock behavior"
+#warning "Then again, neither did the original..."
+
+  oldchar = *filepos;
+  *filepos = '\0';
+  dirlock = Lock(buf, ACCESS_READ);
+  *filepos = oldchar;
+
+  if (dirlock)
     {
-      last_err = IoErr();
-      break;
-    }
+#ifdef __MORPHOS__
+      buf2 = alloca(len + 1); /* NOTE: MorphOS has stack always aligned at least by 4 */
+#else
+      buf2 =(char *) (((IPTR) alloca(len + 4) + 3) & (IPTR) -4);
+#endif
+      buf2[0] = len;
+      memcpy(buf2 + 1, filepos, len);
 
-    p = buf;
+      fl = BADDR(dirlock);
+      dl = BADDR(fl->fl_Volume);
 
-    q = buf2 + 1;
-    len = 0;
-
-    while (*p && *p != ':')
-      ++p;
-
-    if (!*p)
-      p = buf;
-   
-    while(*p && len < 256)
-    {
-	  
-      *q++ = *p++;
-      ++len;
-    }
-    
-    buf2[0] = len;
-
-    dvp = NULL;
-
-    for (;;)
-    {
-	  
-      dvp = GetDeviceProc(buf, dvp);
-
-      if (!dvp)
-	break;
-      
-      lock = DoPkt3(dvp->dvp_Port, ACTION_LOCATE_OBJECT, dvp->dvp_Lock, MKBADDR(buf2), mode);
-      if (lock)
-	break;
+      lock = DoPkt3(dl->dol_Task, ACTION_LOCATE_OBJECT, dirlock, MKBADDR(buf2), mode);
 
       error = IoErr();
-
-      if (error == ERROR_IS_SOFT_LINK)
-	{
-	  break;
-	}
-      else if (error == ERROR_OBJECT_NOT_FOUND)
-	{
-	  if (!(dvp->dvp_Flags & DVPF_ASSIGN))
-	    break;
-	}
-      else
-	{
-	  LONG res = ErrorReport(error, REPORT_LOCK, dvp->dvp_Lock, dvp->dvp_Port);
-	  FreeDeviceProc(dvp);
-	  dvp = NULL;
-	  if (res)
-	    break;
-	}
+      UnLock(dirlock);
+      SetIoErr(error);
     }
 
-    FreeDeviceProc(dvp);
+  ((struct Process *)SysBase->ThisTask)->pr_WindowPtr = win;
+  return lock;
+}
 
-    if (lock == 0 && ++retry == 1)
+BPTR __llock (const char *name, int mode)
+{
+  char *buf = alloca(strlen(name) + 4);
+  BPTR lock = 0;
+  int last_err = 0;
+
+#if USE_BPF
+  if (chk_berkeleypacketfilter(name) > -1)
+  {
+    SetIoErr(4242);
+    return 0;
+  }
+#endif
+
+  buf = ix_to_ados(buf, name);
+
+  lock = __internal__llock(buf, mode);
+
+  if (lock == 0)
     {
       last_err = IoErr();
       if (last_err == ERROR_OBJECT_NOT_FOUND)
       {
+#warning "Currently only works for ../../../../ not something/../../../.. or ../../../../something"
 	buf = check_root(buf);
 	if (buf)
 	{
@@ -233,20 +235,15 @@ BPTR __llock (char *name, int mode)
 	  }
 	  else
 	  {
-//dprintf("retry\n");
-	    retry = 10;
+	    lock = __internal__llock(buf, mode);
 	  }
 	}
       }
     }
-  }
-  while (lock == 0 && retry == 10);
 
   if (lock == 0)
     SetIoErr(last_err);
 
-  ((struct Process *)SysBase->ThisTask)->pr_WindowPtr = win;
-  if (buf2)FreeVec(buf2);
   return lock;
 }
 

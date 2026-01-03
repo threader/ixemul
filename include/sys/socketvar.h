@@ -33,6 +33,9 @@
  *      @(#)socketvar.h 7.17 (Berkeley) 5/5/91
  */
 
+#ifndef _SYS_SOCKETVAR_H_
+#define _SYS_SOCKETVAR_H_
+
 /*
  * Kernel structure per socket.
  * Contains send and receive buffer queues,
@@ -204,3 +207,5 @@ int     soo_close __P((struct file *fp, struct proc *p));
 #endif
 
 #endif
+
+#endif /* _SYS_SOCKETVAR_H_ */

@@ -2,23 +2,23 @@
 
 wchar_t *wcsncat(wchar_t *p, const wchar_t *q, size_t n)
 {
-	if (n != 0)
-	{
 		wchar_t *s = p;
 
-		while(*s)
-			++s;
+	if (n != 0)
+	{
+		while(*p)
+			++p;
 
 		do
 		{
-			*s++ = *q++;
+			if (!(*p++ = *q++))
+				break;
 		}
 		while (--n != 0);
 
-		*s = 0;
+		if(n == 0)
+			*p = 0;
 	}
 
-	return p;
+	return s;
 }
-
-

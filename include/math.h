@@ -1,50 +1,139 @@
 /*
- * Copyright (c) 1985, 1990 The Regents of the University of California.
- * All rights reserved.
+ * ====================================================
+ * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
  *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- * 3. All advertising materials mentioning features or use of this software
- *    must display the following acknowledgement:
- *	This product includes software developed by the University of
- *	California, Berkeley and its contributors.
- * 4. Neither the name of the University nor the names of its contributors
- *    may be used to endorse or promote products derived from this software
- *    without specific prior written permission.
- *
- * THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
- *
- *	@(#)math.h	5.8 (Berkeley) 4/2/91
+ * Developed at SunPro, a Sun Microsystems, Inc. business.
+ * Permission to use, copy, modify, and distribute this
+ * software is freely granted, provided that this notice
+ * is preserved.
+ * ====================================================
  */
 
-#ifndef	_MATH_H_
+/*
+ * from: @(#)fdlibm.h 5.1 93/09/24
+ * $FreeBSD: src/lib/msun/src/math.h,v 1.79 2010/12/05 22:11:22 das Exp $
+ */
+
+#ifndef _MATH_H_
 #define	_MATH_H_
 
-//#define ENABLE_HAVE_XXX 0 //gcc need it
-#define STMATH 1 
-#include <float.h>
+#include <sys/cdefs.h>
+#include <sys/types.h>
+#include <limits.h>
 
-#ifndef BITS
-#define BITS(type)	(8 * (int)sizeof(type))
+/*
+ * ANSI/POSIX
+ */
+extern const union __infinity_un {
+	unsigned char	__uc[8];
+	double		__ud;
+} __infinity;
+
+extern const union __nan_un {
+	unsigned char	__uc[sizeof(float)];
+	float		__uf;
+} __nan;
+
+#if __GNUC_PREREQ__(3, 3) || (defined(__INTEL_COMPILER) && __INTEL_COMPILER >= 800)
+#define	__MATH_BUILTIN_CONSTANTS
 #endif
 
-#define	M_E		    2.7182818284590452354	/* e */
+#if __GNUC_PREREQ__(3, 0) && !defined(__INTEL_COMPILER)
+#define	__MATH_BUILTIN_RELOPS
+#endif
+
+#ifdef __MATH_BUILTIN_CONSTANTS
+#define	HUGE_VAL	__builtin_huge_val()
+#else
+#define	HUGE_VAL	(__infinity.__ud)
+#endif
+
+#define	FP_ILOGB0	(-INT_MAX)
+#define	FP_ILOGBNAN	INT_MAX
+
+#ifdef __MATH_BUILTIN_CONSTANTS
+#define	HUGE_VALF	__builtin_huge_valf()
+#define	HUGE_VALL	__builtin_huge_vall()
+#define	INFINITY	__builtin_inff()
+#define	NAN		__builtin_nanf("")
+#else
+#define	HUGE_VALF	(float)HUGE_VAL
+#define	HUGE_VALL	(long double)HUGE_VAL
+#define	INFINITY	HUGE_VALF
+#define	NAN		(__nan.__uf)
+#endif /* __MATH_BUILTIN_CONSTANTS */
+
+#define	MATH_ERRNO	1
+#define	MATH_ERREXCEPT	2
+#define	math_errhandling	MATH_ERREXCEPT
+
+/* XXX We need a <machine/math.h>. */
+#if defined(__ia64__) || defined(__sparc64__)
+#define	FP_FAST_FMA	1
+#endif
+#ifdef __ia64__
+#define	FP_FAST_FMAL	1
+#endif
+#define	FP_FAST_FMAF	1
+
+/* Symbolic constants to classify floating point numbers. */
+#define	FP_INFINITE	0x01
+#define	FP_NAN		0x02
+#define	FP_NORMAL	0x04
+#define	FP_SUBNORMAL	0x08
+#define	FP_ZERO		0x10
+#define	fpclassify(x) \
+    ((sizeof (x) == sizeof (float)) ? __fpclassifyf(x) \
+    : (sizeof (x) == sizeof (double)) ? __fpclassifyd(x) \
+    : __fpclassifyl(x))
+
+#define	isfinite(x)					\
+    ((sizeof (x) == sizeof (float)) ? __isfinitef(x)	\
+    : (sizeof (x) == sizeof (double)) ? __isfinite(x)	\
+    : __isfinitel(x))
+#define	isinf(x)					\
+    ((sizeof (x) == sizeof (float)) ? __isinff(x)	\
+    : (sizeof (x) == sizeof (double)) ? isinf(x)	\
+    : __isinfl(x))
+#define	isnan(x)					\
+    ((sizeof (x) == sizeof (float)) ? __isnanf(x)	\
+    : (sizeof (x) == sizeof (double)) ? isnan(x)	\
+    : __isnanl(x))
+#define	isnormal(x)					\
+    ((sizeof (x) == sizeof (float)) ? __isnormalf(x)	\
+    : (sizeof (x) == sizeof (double)) ? __isnormal(x)	\
+    : __isnormall(x))
+
+#ifdef __MATH_BUILTIN_RELOPS
+#define	isgreater(x, y)		__builtin_isgreater((x), (y))
+#define	isgreaterequal(x, y)	__builtin_isgreaterequal((x), (y))
+#define	isless(x, y)		__builtin_isless((x), (y))
+#define	islessequal(x, y)	__builtin_islessequal((x), (y))
+#define	islessgreater(x, y)	__builtin_islessgreater((x), (y))
+#define	isunordered(x, y)	__builtin_isunordered((x), (y))
+#else
+#define	isgreater(x, y)		(!isunordered((x), (y)) && (x) > (y))
+#define	isgreaterequal(x, y)	(!isunordered((x), (y)) && (x) >= (y))
+#define	isless(x, y)		(!isunordered((x), (y)) && (x) < (y))
+#define	islessequal(x, y)	(!isunordered((x), (y)) && (x) <= (y))
+#define	islessgreater(x, y)	(!isunordered((x), (y)) && \
+					((x) > (y) || (y) > (x)))
+#define	isunordered(x, y)	(isnan(x) || isnan(y))
+#endif /* __MATH_BUILTIN_RELOPS */
+
+#define	signbit(x)					\
+    ((sizeof (x) == sizeof (float)) ? __signbitf(x)	\
+    : (sizeof (x) == sizeof (double)) ? __signbit(x)	\
+    : __signbitl(x))
+
+typedef	double	double_t;
+typedef	float	float_t;
+#define FLT_EVAL_METHOD 0
+
+/*
+ * XOPEN/SVID
+ */
+#define	M_E		2.7182818284590452354	/* e */
 #define	M_LOG2E		1.4426950408889634074	/* log 2e */
 #define	M_LOG10E	0.43429448190325182765	/* log 10e */
 #define	M_LN2		0.69314718055994530942	/* log e2 */
@@ -58,288 +147,314 @@
 #define	M_SQRT2		1.41421356237309504880	/* sqrt(2) */
 #define	M_SQRT1_2	0.70710678118654752440	/* 1/sqrt(2) */
 
-#include <sys/cdefs.h>
- 
-#ifndef __math_decl
-/* Changed by Diego Casorran:
-   January 2009, added __math_decl usage to let the user decide whenever
-   to use static or extern inline, static should be somewhat faster at
-   the cost of code size... use -DLOCALMATHINLINE or -DSTMATH to enable it */
-//#if (__STDC_VERSION__ != 199901L) 
-# if !defined(LOCALMATHINLINE) && !defined(STMATH)
-     #ifdef  __GNUC_STDC_INLINE__  // c99 extern inline handle check.see here http://gcc.gnu.org/ml/gcc/2007-03/msg01096.html
-       #define __math_decl inline
-     #else
-      #define __math_decl extern inline
-     #endif
-# else
-#  define __math_decl static __inline
-# endif
-#endif /* __math_decl */
-#if ((defined(__mc68020__) && defined(__HAVE_68881__)) || (defined(__mc68030__) && defined(__HAVE_68881__)))
-//#if (defined(__GNUC__) || defined(__cplusplus)) && defined(__HAVE_68881__) && (defined(mc68020) || defined(mc68030)) 
-#include <math-68881.h> 
+#ifndef MAXFLOAT
+#define	MAXFLOAT	((float)3.40282346638528860e+38)
+#endif
+
+extern int signgam;
+
+#if 0
+/* Old value from 4.4BSD-Lite math.h; this is probably better. */
+#define	HUGE		HUGE_VAL
 #else
-
-#define	HUGE_VAL	1e500			/* IEEE: positive infinity */
-
-#if !defined(_ANSI_SOURCE) && !defined(_POSIX_SOURCE)
-#define HUGE		DBL_MAX
+#define	HUGE		MAXFLOAT
 #endif
 
+/*
+ * Most of these functions depend on the rounding mode and have the side
+ * effect of raising floating-point exceptions, so they are not declared
+ * as __pure2.  In C99, FENV_ACCESS affects the purity of these functions.
+ */
 __BEGIN_DECLS
-double	acos __P((double));
-double	asin __P((double));
-double	atan __P((double));
-double	atan2 __P((double, double));
-double	ceil __P((double));
-double	cos __P((double));
-double	cosh __P((double));
-double	exp __P((double));
-double	fabs __P((double));
-double	floor __P((double));
-double	fmod __P((double, double));
-#define fmodl fmod
-double	frexp __P((double, int *));
-double	ldexp __P((double, int));
-double	log __P((double));
-double	log10 __P((double));
-double	modf __P((double, double *));
-double	pow __P((double, double));
-double	sin __P((double));
-double	sinh __P((double));
-double	sqrt __P((double));
-float	sqrtf __P((float));
-double	tan __P((double));
-double	tanh __P((double));
+/*
+ * ANSI/POSIX
+ */
+int	__fpclassifyd(double) __pure2;
+int	__fpclassifyf(float) __pure2;
+int	__fpclassifyl(long double) __pure2;
+int	__isfinitef(float) __pure2;
+int	__isfinite(double) __pure2;
+int	__isfinitel(long double) __pure2;
+int	__isinff(float) __pure2;
+int	__isinfl(long double) __pure2;
+int	__isnanf(float) __pure2;
+int	__isnanl(long double) __pure2;
+int	__isnormalf(float) __pure2;
+int	__isnormal(double) __pure2;
+int	__isnormall(long double) __pure2;
+int	__signbit(double) __pure2;
+int	__signbitf(float) __pure2;
+int	__signbitl(long double) __pure2;
 
-#if !defined(_ANSI_SOURCE) && !defined(_POSIX_SOURCE)
-double	acosh __P((double));
-double	asinh __P((double));
-double	atanh __P((double));
-double	cabs();		/* we can't describe cabs()'s argument properly */
-//double	cbrt __P((double));
-double	copysign __P((double, double));
-double	drem __P((double, double));
-double	erf __P((double));
-double	erfc __P((double));
-double	expm1 __P((double));
-int	finite __P((double));
-double	hypot __P((double, double));
-#if defined(vax) || defined(tahoe)
-double	infnan __P((int));
-#endif
-double	j0 __P((double));
-double	j1 __P((double));
-double	jn __P((int, double));
-double	lgamma __P((double));
-double	log1p __P((double));
-double	logb __P((double));
-double	rint __P((double));
-double	scalb __P((double, int));
-double	y0 __P((double));
-double	y1 __P((double));
-double	yn __P((int, double));
-long lrintf __P((float));
-long lrint __P((double));
-float roundf __P((float));
-double round __P((double));
-double	log2 __P((double));
-float truncf __P((float));
-double trunc __P((double));
-#endif
+double	acos(double);
+double	asin(double);
+double	atan(double);
+double	atan2(double, double);
+double	cos(double);
+double	sin(double);
+double	tan(double);
+
+double	cosh(double);
+double	sinh(double);
+double	tanh(double);
+
+double	exp(double);
+double	frexp(double, int *);	/* fundamentally !__pure2 */
+double	ldexp(double, int);
+double	log(double);
+double	log10(double);
+double	modf(double, double *);	/* fundamentally !__pure2 */
+
+double	pow(double, double);
+double	sqrt(double);
+
+double	ceil(double);
+double	fabs(double) __pure2;
+double	floor(double);
+double	fmod(double, double);
+
+/*
+ * These functions are not in C90.
+ */
+double	acosh(double);
+double	asinh(double);
+double	atanh(double);
+double	cbrt(double);
+double	erf(double);
+double	erfc(double);
+double	exp2(double);
+double	expm1(double);
+double	fma(double, double, double);
+double	hypot(double, double);
+int	ilogb(double) __pure2;
+int	(isinf)(double) __pure2;
+int	(isnan)(double) __pure2;
+double	lgamma(double);
+long long llrint(double);
+long long llround(double);
+double	log1p(double);
+double	log2(double);
+double	logb(double);
+long	lrint(double);
+long	lround(double);
+double	nan(const char *) __pure2;
+double	nextafter(double, double);
+double	remainder(double, double);
+double	remquo(double, double, int *);
+double	rint(double);
+
+double	j0(double);
+double	j1(double);
+double	jn(int, double);
+double	y0(double);
+double	y1(double);
+double	yn(int, double);
+
+double	gamma(double);
+
+double	scalb(double, double);
+
+double	copysign(double, double) __pure2;
+double	fdim(double, double);
+double	fmax(double, double) __pure2;
+double	fmin(double, double) __pure2;
+double	nearbyint(double);
+double	round(double);
+double	scalbln(double, long);
+double	scalbn(double, int);
+double	tgamma(double);
+double	trunc(double);
+
+/*
+ * BSD math library entry points
+ */
+double	drem(double, double);
+int	finite(double) __pure2;
+int isinff(float) __pure2;
+int	isnanf(float) __pure2;
+
+/*
+ * Reentrant version of gamma & lgamma; passes signgam back by reference
+ * as the second argument; user must allocate space for signgam.
+ */
+double	gamma_r(double, int *);
+double	lgamma_r(double, int *);
+
+/*
+ * IEEE Test Vector
+ */
+double	significand(double);
+
+/* float versions of ANSI/POSIX functions */
+float	acosf(float);
+float	asinf(float);
+float	atanf(float);
+float	atan2f(float, float);
+float	cosf(float);
+float	sinf(float);
+float	tanf(float);
+
+float	coshf(float);
+float	sinhf(float);
+float	tanhf(float);
+
+float	exp2f(float);
+float	expf(float);
+float	expm1f(float);
+float	frexpf(float, int *);	/* fundamentally !__pure2 */
+int	ilogbf(float) __pure2;
+float	ldexpf(float, int);
+float	log10f(float);
+float	log1pf(float);
+float	log2f(float);
+float	logf(float);
+float	modff(float, float *);	/* fundamentally !__pure2 */
+
+float	powf(float, float);
+float	sqrtf(float);
+
+float	ceilf(float);
+float	fabsf(float) __pure2;
+float	floorf(float);
+float	fmodf(float, float);
+float	roundf(float);
+
+float	erff(float);
+float	erfcf(float);
+float	hypotf(float, float);
+float	lgammaf(float);
+float	tgammaf(float);
+
+float	acoshf(float);
+float	asinhf(float);
+float	atanhf(float);
+float	cbrtf(float);
+float	logbf(float);
+float	copysignf(float, float) __pure2;
+long long llrintf(float);
+long long llroundf(float);
+long	lrintf(float);
+long	lroundf(float);
+float	nanf(const char *) __pure2;
+float	nearbyintf(float);
+float	nextafterf(float, float);
+float	remainderf(float, float);
+float	remquof(float, float, int *);
+float	rintf(float);
+float	scalblnf(float, long);
+float	scalbnf(float, int);
+float	truncf(float);
+
+float	fdimf(float, float);
+float	fmaf(float, float, float);
+float	fmaxf(float, float) __pure2;
+float	fminf(float, float) __pure2;
+
+/*
+ * float versions of BSD math library entry points
+ */
+float	dremf(float, float);
+int	finitef(float) __pure2;
+float	gammaf(float);
+float	j0f(float);
+float	j1f(float);
+float	jnf(int, float);
+float	scalbf(float, float);
+float	y0f(float);
+float	y1f(float);
+float	ynf(int, float);
+
+/*
+ * Float versions of reentrant version of gamma & lgamma; passes
+ * signgam back by reference as the second argument; user must
+ * allocate space for signgam.
+ */
+float	gammaf_r(float, int *);
+float	lgammaf_r(float, int *);
+
+/*
+ * float version of IEEE Test Vector
+ */
+float	significandf(float);
+
+/*
+ * long double versions of ISO/POSIX math functions
+ */
+long double	acoshl(long double);
+long double	acosl(long double);
+long double	asinhl(long double);
+long double	asinl(long double);
+long double	atan2l(long double, long double);
+long double	atanhl(long double);
+long double	atanl(long double);
+long double	cbrtl(long double);
+long double	ceill(long double);
+long double	copysignl(long double, long double) __pure2;
+long double	coshl(long double);
+long double	cosl(long double);
+long double	erfcl(long double);
+long double	erfl(long double);
+long double	exp2l(long double);
+long double	expl(long double);
+long double	expm1l(long double);
+long double	fabsl(long double) __pure2;
+long double	fdiml(long double, long double);
+long double	floorl(long double);
+long double	fmal(long double, long double, long double);
+long double	fmaxl(long double, long double) __pure2;
+long double	fminl(long double, long double) __pure2;
+long double	fmodl(long double, long double);
+long double	frexpl(long double value, int *); /* fundamentally !__pure2 */
+long double	hypotl(long double, long double);
+int		ilogbl(long double) __pure2;
+long double	ldexpl(long double, int);
+long double	lgammal(long double);
+long long	llrintl(long double);
+long long	llroundl(long double);
+long double	log10l(long double);
+long double	log1pl(long double);
+long double	log2l(long double);
+long double	logbl(long double);
+long double	logl(long double);
+long		lrintl(long double);
+long		lroundl(long double);
+long double	modfl(long double, long double *); /* fundamentally !__pure2 */
+long double	nanl(const char *) __pure2;
+long double	nearbyintl(long double);
+long double	nextafterl(long double, long double);
+double		nexttoward(double, long double);
+float		nexttowardf(float, long double);
+long double	nexttowardl(long double, long double);
+long double	powl(long double, long double);
+long double	remainderl(long double, long double);
+long double	remquol(long double, long double, int *);
+long double	rintl(long double);
+long double	roundl(long double);
+long double	scalblnl(long double, long);
+long double	scalbnl(long double, int);
+long double	sinhl(long double);
+long double	sinl(long double);
+long double	sqrtl(long double);
+long double	tanhl(long double);
+long double	tanl(long double);
+long double	tgammal(long double);
+long double	truncl(long double);
+
+long double	lgammal_r(long double, int *);
+void		sincos(double, double *, double *);
+void		sincosf(float, float *, float *);
+void		sincosl(long double, long double *, long double *);
+
+/* SAS/C compatibility */
+#if !defined(__NO_SASC_COMPAT) && !defined(__STRICT_ANSI__)
+double		cot(double);
+float		cotf(float);
+long double	cotl(long double);
+double		pow2(double);
+float		pow2f(float);
+long double	pow2l(long double);
+#endif /* !defined(__NO_SASC_COMPAT) && !defined(__STRICT_ANSI__) */
 
 __END_DECLS
 
-#endif /* __HAVE_68881__ */
-
-
-#ifndef MATH_STDIMPL
-
-
-#ifdef ENABLE_HAVE_XXX
-#define HAVE_FUNC_ISINF 1
-#define HAVE_FUNC_ISNAN 1
-#define HAVE_CEILF 1
-#define HAVE_FLOORF 1
-#define HAVE_LROUND 1
-//#define HAVE_ROUNDF 1
-//#define HAVE_ROUND 1
-#define HAVE_frexpf 1
-#define HAVE_LDEXPF 1
-#define HAVE_SINF 1
-#define HAVE_COSF 1
-#define HAVE_FMODF 1
-#define HAVE_ATAN2F 1
-//#define HAVE_SQRTF 1
-//#define HAVE_LRINT 1
-//#define HAVE_LRINTF 1
-//#define HAVE_RINT 1
-#endif
-
-//#ifndef __HAVE_68881__
-//__math_decl double rint(double x)
-//{
-// return floor(x + 0.5);
-//}
-//#endif /* __HAVE_68881__ */
-
-
-__math_decl float rintf(float x)
-{
-#if !defined(LOCALMATHINLINE) && !defined(STMATH)
-return floor(x + 0.5);
-#else
- return((float)rint((double)x));
-#endif
-}
-
-//#if (defined(__mc68040__) || defined(__mc68060__) || defined(__HAVE_68881__)) 
-//static inline long lrintf(float x)
-//{
-//	long value;
-//__asm ("        fmove%.l %1,     %0\n\t"
-//		 : "=d" (value)
-//		 : "f" (x));
-//	  return value;
-//
-//}
-//
-//static inline long lrint(double x)
-//{
-//	long value;
-//__asm ("        fmove%.l %1,     %0\n\t"
-//		 : "=d" (value)
-//		 : "f" (x));
-//	  return value;
-//
-//}
-//#endif
-
-//__math_decl double log2(double x)
-//{
-// return (log(x) / M_LN2);
-//}
-
-__math_decl float log2f(float x)
-{
- return (log(x) / M_LN2);
-}
-
-//__math_decl float roundf(float x)
-//{
-// if( x > 0.0 )return floor(x + 0.5);
-// return ceil(x - 0.5);
-//}
- 
-__math_decl int lroundf(float x)
-{
- if( x > 0.0 )return floor(x + 0.5);
- return ceil(x - 0.5);
-}
-
-__math_decl int lround(double x)
-{
- if( x > 0.0 )return floor(x + 0.5);
- return ceil(x - 0.5);
-}
-
-//__math_decl int round(double x)
-//{
-// if( x > 0.0 )return floor(x + 0.5);
-// return ceil(x - 0.5);
-//}
-
-__math_decl float ceilf(float x)
-{
- return ceil(x);
-}
-
-__math_decl float floorf(float x)
-{
- return floor(x);
-}
-
-__math_decl float frexpf(float x,int * exp)
-{
- return frexp(x,exp);
-}
-
-__math_decl float ldexpf(float x,int exp)
-{
- return ldexp(x,exp);
-}
-
-#define signbit(x) ((x) < 0)
-
-__math_decl float powf(float x,float y)
-{
- return pow(x,y);
-}
-
-__math_decl float sinf(float x)
-{
- return sin(x);
-}
-
-__math_decl float cosf(float x)
-{
- return cos(x);
-}
-
-__math_decl float fmodf(float x,float y)
-{
- return fmod(x,y);
-}
-
-__math_decl float atan2f(float x,float y)
-{
- return atan2(x,y);
-}
-
-__math_decl float atanf(float x)
-{
- return atan(x);
-}
-
-//#define __builtin_sqrtf sqrtf //need or get linker error if not use real one
-//__math_decl float sqrtf(float x)
-//{
-// return sqrt(x);
-//}
-
-
-//__math_decl  double trunc(double x)
-//{
-// return floor(x);
-//}
-
-//__math_decl float truncf(float x)
-//{
-// return floor(x);
-//}
-
-__math_decl double cbrt(double x)
-{
- return pow((x),1./3.);
-}
-
-__math_decl float cbrtf(float x)
-{
- return pow((x),1./3.);
-}
-
-#define isfinite(val) (!isnan(val) && !isinf(val))
-//#define isfinite(val) (!isinf(val))
-#define NAN (0.0/0.0)
-#define INFINITY (1.0/0.0)
-
-#endif /* MATH_STDIMPL */
-
-
-__BEGIN_DECLS
-int	isinf __P((double));
-int	isnan __P((double));
-__END_DECLS
-
-#endif /* _MATH_H_ */
+#endif /* !_MATH_H_ */

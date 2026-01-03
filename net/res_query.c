@@ -82,7 +82,6 @@ static char rcsid[] = "$NetBSD: res_query.c,v 1.9 1995/02/25 06:58:58 cgd Exp $"
 
 char *__hostalias __P((const char *));
 int res_querydomain(const char *, char *, int, int, u_char *, int);
-int h_errno;
 
 /*
  * Formulate a normal query, send, and await answer.

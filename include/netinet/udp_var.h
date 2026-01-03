@@ -20,6 +20,10 @@
 /*
  * UDP kernel structures and variables.
  */
+
+#ifndef _NETINET_UDP_VAR_H_
+#define _NETINET_UDP_VAR_H_
+
 struct  udpiphdr {
 	struct  ipovly ui_i;            /* overlaid ip structure */
 	struct  udphdr ui_u;            /* udp header */
@@ -48,3 +52,6 @@ struct  udpstat {
 struct  inpcb udb;
 struct  udpstat udpstat;
 #endif
+
+#endif /* _NETINET_UDP_VAR_H_ */
+

@@ -17,6 +17,9 @@
  *      @(#)netisr.h    7.4 (Berkeley) 6/27/88
  */
 
+#ifndef _NET_NETISR_H_
+#define _NET_NETISR_H_
+
 /*
  * The networking code runs off software interrupts.
  *
@@ -47,3 +50,5 @@
 int     netisr;                         /* scheduling bits for network */
 #endif
 #endif
+
+#endif /* _NET_NETISR_H_ */

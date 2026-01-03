@@ -2,6 +2,13 @@
 #define _KERNEL
 #include "ixemul.h"
 
+ino_t normalize_ino(ino_t id)
+{
+  if (id < 1 || id >= INO_FIRST_RESERVED)
+    id = 1 + (id % (INO_FIRST_RESERVED - 1));
+  return id;
+}
+
 ino_t get_unique_id(BPTR lock, void *fh)
 {
   ino_t result;
@@ -17,6 +24,7 @@ ino_t get_unique_id(BPTR lock, void *fh)
     result = (ino_t)fh;
   if (fh)
     UnLock(lock);
-  return result;
+
+  return normalize_ino(result);
 }
 

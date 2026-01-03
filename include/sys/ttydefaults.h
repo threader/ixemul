@@ -40,6 +40,9 @@
  *      @(#)ttydefaults.h       8.4 (Berkeley) 1/21/94
  */
 
+#ifndef _SYS_TTYDEFAULTS_H_
+#define _SYS_TTYDEFAULTS_H_
+
 /*
  * System wide defaults for terminal state.
  */
@@ -96,3 +99,5 @@ cc_t    ttydefchars[NCCS] = {
 };
 #undef TTYDEFCHARS
 #endif
+
+#endif /* _SYS_TTYDEFAULTS_H_ */

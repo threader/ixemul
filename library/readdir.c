@@ -35,25 +35,26 @@
 struct dirent *
 readdir (DIR *dp)
 {
-  u_int l;
+  uint32_t dtype;
+  uint32_t l;
 
   if (! dp || dp->dd_fd < 0) return 0;
 
   if (syscall (SYS_read, dp->dd_fd,
-	       & dp->dd_ent.d_fileno, 4) <= 0)
+	       & dp->dd_ent.d_fileno, 4) != 4)
     return 0;
 
-  if (syscall (SYS_read, dp->dd_fd, &l, 4) <= 0)
+  if (syscall (SYS_read, dp->dd_fd, &dtype, 4) != 4)
     return 0;
 
-  dp->dd_ent.d_type = (l ? DT_DIR : DT_REG);
+  dp->dd_ent.d_type = dtype;
 
-  if (syscall (SYS_read, dp->dd_fd, &l, 4) <= 0)
+  if (syscall (SYS_read, dp->dd_fd, &l, 4) != 4 || l > 255)
     return 0;
 
   /* since we don't know, whether the name is zero padded, provide a dummy */
   dp->dd_ent.d_name[l] = 0;
-  if (syscall (SYS_read, dp->dd_fd, dp->dd_ent.d_name, l) <= 0)
+  if (syscall (SYS_read, dp->dd_fd, dp->dd_ent.d_name, l) != l)
     return 0;
 
   dp->dd_ent.d_namlen = l;

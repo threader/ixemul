@@ -16,28 +16,23 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: buddy-alloc.c,v 1.1.1.1 2005/03/15 15:57:08 laire Exp $
+ *  $Id: buddy-alloc.c,v 1.3 2020/02/25 07:59:07 piru Exp $
  *
  */
 #define _KERNEL
 #include "ixemul.h"
+#include "ixalloc.h"
 #include "kprintf.h"
+
 #include <exec/memory.h>
 #include <stddef.h>
 
-#if 0 //ndef DEBUG_VERSION
+#ifdef USE_OLD_ALLOC
+
+#if 1 //ndef DEBUG_VERSION
 #define BUDDY_DEBUG if (0)
 #else
 #define BUDDY_DEBUG
-#endif
-
-#ifdef USE_VMEM
-#  ifndef MEMF_SWAP
-#     define MEMF_SWAP   (1L<<11)
-#  endif
-#else
-#  undef MEMF_SWAP
-#  define MEMF_SWAP      0
 #endif
 
 #ifdef TRACK_ALLOCS
@@ -146,12 +141,12 @@ debug_FreeMem(void *p, int size)
 #define MINSIZE         (1 << MINLOG2)
 
 /* this is the size the buddy system gets memory pieces from Exec */
-#define MAXLOG2         16      /* get 64K chunks */
+#define MAXLOG2         15      /* get 32K chunks */
 #define MAXSIZE         (1 << MAXLOG2)
 
 /* this is the limit for b_alloc to go straight to Exec */
 #define BUDDY_LIMIT     (1 << (MAXLOG2 - 5))    /* but serve only upto 1K */
-//#define BUDDY_LIMIT     8
+
 #define PRIVATE_POOL    0
 #define PUBLIC_POOL     1
 #define NUMPOOLS        2       /* public and !public */
@@ -192,6 +187,7 @@ init_buddy (void)
 
   for (l = 0; l < NUMPOOLS; l++)
     {
+      i_mutex_init (&free_list[l].sem);
       for (i = 0; i < MAXLOG2 - MINLOG2; i++)
 	ixnewlist ((struct ixlist *)&free_list[l].buckets[i]);
     }
@@ -369,13 +365,13 @@ b_alloc (int size, unsigned pool)
      semaphore there would possibly break a Forbid..
      Note: this is safe for use in GigaMem, as GigaMem only uses non-PUBLIC
 	   memory, if you don't fiddle with attribute masks.. */
-  /*if (pool == PRIVATE_POOL)
+  if (pool == PRIVATE_POOL)
   {
     ix_mutex_lock(&fl->sem);
     block = get_block (pool, bucket);
     ix_mutex_unlock(&fl->sem);
   }
-  else*/
+  else
   {
     Forbid();
     block = get_block (pool, bucket);
@@ -413,13 +409,13 @@ b_free (void *mem, int size)
   free_pool = fb->pool - 1;
   fl = free_list + free_pool;
 
-	  /*if (free_pool == PRIVATE_POOL)
-	  {
-		ix_mutex_lock(&fl->sem);
-		free_block (free_pool, bucket, fb);
-		ix_mutex_unlock(&fl->sem);
-	  }
-	  else*/
+  if (free_pool == PRIVATE_POOL)
+  {
+    ix_mutex_lock(&fl->sem);
+    free_block (free_pool, bucket, fb);
+    ix_mutex_unlock(&fl->sem);
+  }
+  else
   {
     Forbid();
     free_block (free_pool, bucket, fb);
@@ -430,3 +426,6 @@ b_free (void *mem, int size)
 void cleanup_buddy(void)
 {
 }
+
+#endif
+

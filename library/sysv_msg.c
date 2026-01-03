@@ -1,5 +1,5 @@
 /*      $NetBSD: sysv_msg.c,v 1.19 1996/02/09 19:00:18 christos Exp $   */
- 
+
 /*
  * Implementation of SVID messages
  *
@@ -23,6 +23,7 @@
 #include <ixemul.h>
 #include <sys/msg.h>
 #include <time.h>
+#include <unistd.h>
 
 #define MSG_DEBUG
 #undef MSG_DEBUG_OK

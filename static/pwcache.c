@@ -50,7 +50,7 @@ static char rcsid[] = "$NetBSD: pwcache.c,v 1.5 1995/05/13 06:58:23 jtc Exp $";
 #include <utmp.h>
 
 #define NCACHE  64                      /* power of 2 */
-#define MASK    NCACHE - 1              /* bits to store with */
+#define MASK    (NCACHE - 1)            /* bits to store with */
 
 char *
 user_from_uid(uid, nouser)

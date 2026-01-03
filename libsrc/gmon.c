@@ -1,6 +1,6 @@
 /*-
- * Copyright (c) 1991 The Regents of the University of California.
- * All rights reserved.
+ * Copyright (c) 1983, 1992, 1993
+ *	The Regents of the University of California.  All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions
@@ -10,10 +10,6 @@
  * 2. Redistributions in binary form must reproduce the above copyright
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
- * 3. All advertising materials mentioning features or use of this software
- *    must display the following acknowledgement:
- *      This product includes software developed by the University of
- *      California, Berkeley and its contributors.
  * 4. Neither the name of the University nor the names of its contributors
  *    may be used to endorse or promote products derived from this software
  *    without specific prior written permission.
@@ -31,312 +27,240 @@
  * SUCH DAMAGE.
  */
 
-#include <unistd.h>
+#if defined(LIBC_SCCS) && !defined(lint)
+static char sccsid[] = "@(#)gmon.c	8.1 (Berkeley) 6/4/93";
+#endif
+#include <sys/cdefs.h>
 
+#include <sys/param.h>
+#include <sys/time.h>
+#include <gmon.h>
+
+#include <err.h>
+#include <fcntl.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/fcntl.h>
+#include <unistd.h>
 
-#include "gmon.h"
+#ifndef __MORPHOS__
+#if defined(__i386__) || defined(__sparc64__) || defined(__amd64__) || (defined(__powerpc__) && !defined(__powerpc64__))
+extern char *minbrk __asm (".minbrk");
+#elif defined(__powerpc64__)
+extern char *minbrk __asm ("_minbrk");
+#else
+extern char *minbrk __asm ("minbrk");
+#endif
+#endif
 
-extern void start_text () asm ("exec");
+struct gmonparam _gmonparam = { GMON_PROF_OFF };
 
-asm (" \n\
-	.globl  mcount \n\
-mcount: movel   a1,sp@-         | Save A1 as it might be used to store the \n\
-	jsr     _mcount         | address of a structure \n\
-	movel   sp@+,a1 \n\
-	rts \n\
-");
+static int	s_scale;
+/* See profil(2) where this is described (incorrectly). */
+#define	SCALE_SHIFT	16
 
-void moncontrol(int mode);
+#define ERR(s) write(2, s, sizeof(s))
 
-static unsigned int     *store_last_pc;
-static unsigned int     dummy;
-    /*
-     *  froms is actually a bunch of unsigned shorts indexing tos
-     */
-static int              profiling = 3;
-static unsigned short   *froms;
-static struct tostruct  *tos = 0;
-static long             tolimit = 0;
-static char             *s_lowpc = 0;
-static char             *s_highpc = 0;
-static unsigned long    s_textsize = 0;
+void	moncontrol(int);
+static int hertz(void);
 
-static int      ssiz;
-static char     *sbuf;
-static int      s_scale;
-    /* see profil(2) where this is describe (incorrectly) */
-#define         SCALE_1_TO_1    0x10000L
-
-#define MSG "No space for profiling buffer(s)\n"
-
-static inline void *
-alloc(int s)
+void
+monstartup(lowpc, highpc)
+	u_long lowpc;
+	u_long highpc;
 {
-  void *res = malloc (s);
-  if (res)
-    bzero (res, s);
-  return res;
-}
-
-void monstartup(char *lowpc, char *highpc)
-{
-    int                 monsize;
-    char                *buffer;
-    register int        o;
+	int o;
+	char *cp;
+	struct gmonparam *p = &_gmonparam;
 
 	/*
-	 *      round lowpc and highpc to multiples of the density we're using
-	 *      so the rest of the scaling (here and in gprof) stays in ints.
+	 * round lowpc and highpc to multiples of the density we're using
+	 * so the rest of the scaling (here and in gprof) stays in ints.
 	 */
-    lowpc = (char *)
-	    ROUNDDOWN((unsigned)lowpc, HISTFRACTION*sizeof(HISTCOUNTER));
-    s_lowpc = lowpc;
-    highpc = (char *)
-	    ROUNDUP((unsigned)highpc, HISTFRACTION*sizeof(HISTCOUNTER));
-    s_highpc = highpc;
-    s_textsize = highpc - lowpc;
-    monsize = (s_textsize / HISTFRACTION) + sizeof(struct phdr);
-    buffer = alloc( monsize );
-    if ( buffer == 0 ) {
-	write( 2 , MSG , sizeof(MSG) );
-	return;
-    }
-    froms = (unsigned short *) alloc ( s_textsize / HASHFRACTION );
-    if ( froms == 0 ) {
-	write( 2 , MSG , sizeof(MSG) );
-	froms = 0;
-	return;
-    }
-    tolimit = s_textsize * ARCDENSITY / 100;
-    if ( tolimit < MINARCS ) {
-	tolimit = MINARCS;
-    } else if ( tolimit > 65534 ) {
-	tolimit = 65534;
-    }
-    tos = (struct tostruct *) alloc( tolimit * sizeof( struct tostruct ) );
-    if ( tos == 0 ) {
-	write( 2 , MSG , sizeof(MSG) );
-	froms = 0;
-	tos = 0;
-	return;
-    }
-    tos[0].link = 0;
-    sbuf = buffer;
-    ssiz = monsize;
-    ( (struct phdr *) buffer ) -> lpc = (void *)(lowpc - ((char *)start_text - 4));
-    ( (struct phdr *) buffer ) -> hpc = (void *)(highpc - ((char *)start_text - 4));
-    ( (struct phdr *) buffer ) -> ncnt = ssiz;
-    monsize -= sizeof(struct phdr);
-    if ( monsize <= 0 )
-	return;
-    o = highpc - lowpc;
-    if( monsize < o )
-    {
-	int quot = o / monsize;
+	p->lowpc = ROUNDDOWN(lowpc, HISTFRACTION * sizeof(HISTCOUNTER));
+	p->highpc = ROUNDUP(highpc, HISTFRACTION * sizeof(HISTCOUNTER));
+	p->textsize = p->highpc - p->lowpc;
+	p->kcountsize = p->textsize / HISTFRACTION;
+	p->hashfraction = HASHFRACTION;
+	p->fromssize = p->textsize / HASHFRACTION;
+	p->tolimit = p->textsize * ARCDENSITY / 100;
+	if (p->tolimit < MINARCS)
+		p->tolimit = MINARCS;
+	else if (p->tolimit > MAXARCS)
+		p->tolimit = MAXARCS;
+	p->tossize = p->tolimit * sizeof(struct tostruct);
 
-	if (quot >= 0x10000)
-		s_scale = 1;
-	else if (quot >= 0x100)
-		s_scale = 0x10000 / quot;
-	else if (o >= 0x800000)
-		s_scale = 0x1000000 / (o / (monsize >> 8));
-	else
-		s_scale = 0x1000000 / ((o << 8) / monsize);
-    }
-    else
-	s_scale = SCALE_1_TO_1;
-    moncontrol(1);
+	//cp = sbrk(p->kcountsize + p->fromssize + p->tossize);
+	cp = calloc (p->kcountsize + p->fromssize + p->tossize, 1);
+	if (cp == (char *)-1) {
+		ERR("monstartup: out of memory\n");
+		return;
+	}
+#ifdef notdef
+	bzero(cp, p->kcountsize + p->fromssize + p->tossize);
+#endif
+	p->tos = (struct tostruct *)cp;
+	cp += p->tossize;
+	p->kcount = (u_short *)cp;
+	cp += p->kcountsize;
+	p->froms = (u_short *)cp;
+
+	//minbrk = sbrk(0);
+	p->tos[0].link = 0;
+
+	o = p->highpc - p->lowpc;
+	s_scale = (p->kcountsize < o) ?
+	    ((uintmax_t)p->kcountsize << SCALE_SHIFT) / o : (1 << SCALE_SHIFT);
+	moncontrol(1);
 }
 
-void _mcleanup(void)
+void
+_mcleanup(void)
 {
-    int                 fd;
-    int                 fromindex;
-    int                 endfrom;
-    char                *frompc;
-    int                 toindex;
-    struct rawarc       rawarc;
+	int fd;
+	int fromindex;
+	int endfrom;
+	u_long frompc;
+	int toindex;
+	struct rawarc rawarc;
+	struct gmonparam *p = &_gmonparam;
+	struct gmonhdr gmonhdr, *hdr;
+	struct clockinfo clockinfo;
+	char outname[128];
+#ifndef __MORPHOS__
+	int mib[2];
+#endif
+	size_t size;
+#ifdef DEBUG
+	int log, len;
+	char buf[200];
+#endif
 
-    moncontrol(0);
+	if (p->state == GMON_PROF_ERROR)
+		ERR("_mcleanup: tos overflow\n");
+
+	size = sizeof(clockinfo);
+
+#ifdef __MORPHOS__
+clockinfo.profhz = hertz();
+#else
+
+	mib[0] = CTL_KERN;
+	mib[1] = KERN_CLOCKRATE;
+	if (sysctl(mib, 2, &clockinfo, &size, NULL, 0) < 0) {
+		/*
+		 * Best guess
+		 */
+		clockinfo.profhz = hertz();
+	} else if (clockinfo.profhz == 0) {
+		if (clockinfo.hz != 0)
+			clockinfo.profhz = clockinfo.hz;
+		else
+			clockinfo.profhz = hertz();
+	}
+#endif
+
+	moncontrol(0);
+
+#ifdef __MORPHOS__
     fd = creat( "gmon.out" , 0666 );
     if ( fd < 0 ) {
 	perror( "mcount: gmon.out" );
 	return;
-    }
-#ifdef DEBUG_VERSION
-	fprintf( stderr , "[mcleanup] sbuf 0x%x ssiz %d\n" , sbuf , ssiz );
+	}
+#else	
+	snprintf(outname, sizeof(outname), "%s.gmon", getprogname());
+	fd = open(outname, O_CREAT|O_TRUNC|O_WRONLY, 0666);
+	if (fd < 0) {
+		warn("_mcleanup: %s", outname);
+		return;
+	}
 #endif
-    write( fd , sbuf , ssiz );
-    endfrom = s_textsize / (HASHFRACTION * sizeof(*froms));
-    for ( fromindex = 0 ; fromindex < endfrom ; fromindex++ ) {
-	if ( froms[fromindex] == 0 ) {
-	    continue;
+
+#ifdef DEBUG
+	log = _open("gmon.log", O_CREAT|O_TRUNC|O_WRONLY, 0664);
+	if (log < 0) {
+		warn("_mcleanup: gmon.log");
+		return;
 	}
-	frompc = (void *)(s_lowpc + (fromindex * HASHFRACTION * sizeof(*froms)) - ((char *)start_text - 4));
-	for (toindex=froms[fromindex]; toindex!=0; toindex=tos[toindex].link) {
-#ifdef DEBUG_VERSION
-		fprintf( stderr ,
-			"[mcleanup] frompc 0x%x selfpc 0x%x count %d\n" ,
-			frompc , tos[toindex].selfpc , tos[toindex].count );
+	len = sprintf(buf, "[mcleanup1] kcount 0x%p ssiz %lu\n",
+	    p->kcount, p->kcountsize);
+	write(log, buf, len);
 #endif
-	    rawarc.raw_frompc = (unsigned long) frompc;
-	    rawarc.raw_selfpc = (unsigned long) tos[toindex].selfpc;
-	    rawarc.raw_count = tos[toindex].count;
-	    write( fd , &rawarc , sizeof rawarc );
-	}
-    }
-    close( fd );
-}
+	hdr = (struct gmonhdr *)&gmonhdr;
+	bzero(hdr, sizeof(*hdr));
+	hdr->lpc = p->lowpc;
+	hdr->hpc = p->highpc;
+	hdr->ncnt = p->kcountsize + sizeof(gmonhdr);
+	hdr->version = GMONVERSION;
+	hdr->profrate = clockinfo.profhz;
+	write(fd, (char *)hdr, sizeof *hdr);
+	write(fd, p->kcount, p->kcountsize);
+	endfrom = p->fromssize / sizeof(*p->froms);
+	for (fromindex = 0; fromindex < endfrom; fromindex++) {
+		if (p->froms[fromindex] == 0)
+			continue;
 
-void mcount(void)
-{
-	register char                   *selfpc;
-	register unsigned short         *frompcindex;
-	register struct tostruct        *top;
-	register struct tostruct        *prevtop;
-	register long                   toindex;
-
-	/*
-	 *      find the return address for mcount,
-	 *      and the return address for mcount's caller.
-	 */
-
-	/* selfpc = pc pushed by mcount call.
-	   This identifies the function that was just entered.  */
-	selfpc = (char *) __builtin_return_address (0);
-	/* frompcindex = pc in preceding frame.
-	   This identifies the caller of the function just entered.  */
-	frompcindex = (void *) __builtin_return_address (1);
-	/*
-	 *      check that we are profiling
-	 *      and that we aren't recursively invoked.
-	 */
-	if (profiling) {
-		goto out;
-	}
-	profiling++;
-	*store_last_pc = (unsigned)selfpc;
-	selfpc = selfpc - (int)((char *)start_text - 4);
-	/*
-	 *      check that frompcindex is a reasonable pc value.
-	 *      for example:    signal catchers get called from the stack,
-	 *                      not from text space.  too bad.
-	 */
-#ifdef DEBUG_VERSION
-		fprintf (stderr, "from $%lx, self $%lx (low = $%lx)\n",
-			 frompcindex, selfpc, s_lowpc);
+		frompc = p->lowpc;
+		frompc += fromindex * p->hashfraction * sizeof(*p->froms);
+		for (toindex = p->froms[fromindex]; toindex != 0;
+		     toindex = p->tos[toindex].link) {
+#ifdef DEBUG
+			len = sprintf(buf,
+			"[mcleanup2] frompc 0x%lx selfpc 0x%lx count %lu\n" ,
+				frompc, p->tos[toindex].selfpc,
+				p->tos[toindex].count);
+			write(log, buf, len);
 #endif
-	frompcindex = (unsigned short *)((long)frompcindex - (long)s_lowpc);
-	if ((unsigned long)frompcindex > s_textsize) {
-
-		goto done;
-	}
-	frompcindex =
-	    &froms[((long)frompcindex) / (HASHFRACTION * sizeof(*froms))];
-	toindex = *frompcindex;
-	if (toindex == 0) {
-		/*
-		 *      first time traversing this arc
-		 */
-		toindex = ++tos[0].link;
-		if (toindex >= tolimit) {
-			goto overflow;
+			rawarc.raw_frompc = frompc;
+			rawarc.raw_selfpc = p->tos[toindex].selfpc;
+			rawarc.raw_count = p->tos[toindex].count;
+			write(fd, &rawarc, sizeof rawarc);
 		}
-		*frompcindex = toindex;
-		top = &tos[toindex];
-		top->selfpc = selfpc;
-		top->count = 1;
-		top->link = 0;
-		goto done;
 	}
-	top = &tos[toindex];
-	if (top->selfpc == selfpc) {
-		/*
-		 *      arc at front of chain; usual case.
-		 */
-		top->count++;
-		goto done;
-	}
-	/*
-	 *      have to go looking down chain for it.
-	 *      top points to what we are looking at,
-	 *      prevtop points to previous top.
-	 *      we know it is not at the head of the chain.
-	 */
-	for (; /* goto done */; ) {
-		if (top->link == 0) {
-			/*
-			 *      top is end of the chain and none of the chain
-			 *      had top->selfpc == selfpc.
-			 *      so we allocate a new tostruct
-			 *      and link it to the head of the chain.
-			 */
-			toindex = ++tos[0].link;
-			if (toindex >= tolimit) {
-				goto overflow;
-			}
-			top = &tos[toindex];
-			top->selfpc = selfpc;
-			top->count = 1;
-			top->link = *frompcindex;
-			*frompcindex = toindex;
-			goto done;
-		}
-		/*
-		 *      otherwise, check the next arc on the chain.
-		 */
-		prevtop = top;
-		top = &tos[top->link];
-		if (top->selfpc == selfpc) {
-			/*
-			 *      there it is.
-			 *      increment its count
-			 *      move it to the head of the chain.
-			 */
-			top->count++;
-			toindex = prevtop->link;
-			prevtop->link = top->link;
-			top->link = *frompcindex;
-			*frompcindex = toindex;
-			goto done;
-		}
-
-	}
-done:
-	profiling--;
-	/* and fall through */
-out:
-	return;         /* normal return restores saved registers */
-
-overflow:
-	profiling++; /* halt further profiling */
-#   define      TOLIMIT "mcount: tos overflow\n"
-	write(2, TOLIMIT, sizeof(TOLIMIT));
-	goto out;
+	close(fd);
 }
 
 /*
  * Control profiling
- *      profiling is what mcount checks to see if
- *      all the data structures are ready.
+ *	profiling is what mcount checks to see if
+ *	all the data structures are ready.
  */
-void moncontrol(int mode)
+void
+moncontrol(mode)
+	int mode;
 {
-    if (mode) {
-	/* start */
-	store_last_pc = (unsigned *)profil(sbuf + sizeof(struct phdr),
-			       ssiz - sizeof(struct phdr), (int)s_lowpc, s_scale);
-	if (store_last_pc == NULL)
-	    store_last_pc = &dummy;
-	profiling = 0;
-    } else {
-	/* stop */
-	profil((char *)0, 0, 0, 0);
-	profiling = 3;
-    }
+	struct gmonparam *p = &_gmonparam;
+
+	if (mode) {
+		/* start */
+		profil((char *)p->kcount, p->kcountsize, p->lowpc, s_scale);
+		p->state = GMON_PROF_ON;
+	} else {
+		/* stop */
+		profil((char *)0, 0, 0, 0);
+		p->state = GMON_PROF_OFF;
+	}
 }
 
+/*
+ * discover the tick frequency of the machine
+ * if something goes wrong, we return 0, an impossible hertz.
+ */
+static int
+hertz()
+{
+	struct itimerval tim;
+
+	tim.it_interval.tv_sec = 0;
+	tim.it_interval.tv_usec = 1;
+	tim.it_value.tv_sec = 0;
+	tim.it_value.tv_usec = 0;
+	setitimer(ITIMER_REAL, &tim, 0);
+	setitimer(ITIMER_REAL, 0, &tim);
+	if (tim.it_interval.tv_usec < 2)
+		return(0);
+	return (1000000 / tim.it_interval.tv_usec);
+}

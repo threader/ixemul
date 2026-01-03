@@ -28,10 +28,10 @@ int
 fchown(int fd, uid_t uid, gid_t gid)
 {
   usetup;
-  struct file *f = u.u_ofile[fd];
+  struct file *f;
   struct stat stb;
 
-  if (fd >= 0 && fd < NOFILE && f)
+  if (fd >= 0 && fd < NOFILE && (f = u.u_ofile[fd]))
     {
       if (syscall (SYS_fstat, fd, &stb) == -1) return -1;
       if (stb.st_mode & 0600)

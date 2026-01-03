@@ -43,6 +43,8 @@
 #ifndef _SYS_TYPES_H_
 #define _SYS_TYPES_H_
 
+#define __BUILD_IS_IXEMUL
+
 /* Machine type dependent parameters. */
 #include <machine/types.h>
 
@@ -60,7 +62,7 @@
 #endif
 #endif
 
-#ifndef _POSIX_SOURCE
+#if !defined _POSIX_SOURCE || defined __MORPHOS__
 typedef unsigned char   u_char;
 typedef unsigned short  u_short;
 typedef unsigned int    u_int;
@@ -89,6 +91,10 @@ typedef int32_t         segsz_t;        /* segment size */
 typedef int32_t         swblk_t;        /* swap offset */
 typedef u_int16_t       uid_t;          /* user id */
 
+#ifdef _LARGEFILE64_SOURCE
+typedef int64_t         off64_t;        /* 64bit file offset */
+#endif
+
 /*
  * These belong in unistd.h, but are placed here too to ensure that
  * long arguments will be promoted to off_t if the program fails to 
@@ -101,6 +107,12 @@ __BEGIN_DECLS
 off_t    lseek __P((int, off_t, int));
 int      ftruncate __P((int, off_t));
 int      truncate __P((const char *, off_t));
+
+#ifdef _LARGEFILE64_SOURCE
+off64_t  lseek64 __P((int, off64_t, int));
+int      ftruncate64 __P((int, off64_t));
+int      truncate64 __P((const char *, off64_t));
+#endif
 __END_DECLS
 #endif /* !_KERNEL */
 #endif /* !_POSIX_SOURCE */
@@ -117,11 +129,6 @@ typedef _BSD_CLOCK_T_   clock_t;
 #undef  _BSD_CLOCK_T_
 #endif
 
-#ifdef  _BSD_SIZE_T_
-typedef _BSD_SIZE_T_    size_t;
-#undef  _BSD_SIZE_T_
-#endif
-
 #ifdef  _BSD_SSIZE_T_
 typedef _BSD_SSIZE_T_   ssize_t;
 #undef  _BSD_SSIZE_T_
@@ -132,35 +139,13 @@ typedef _BSD_TIME_T_    time_t;
 #undef  _BSD_TIME_T_
 #endif
 
+#define __need_size_t
+#include <stddef.h>
+
 #ifndef _POSIX_SOURCE
 #define NBBY    8               /* number of bits in a byte */
 
-/*
- * Select uses bit masks of file descriptors in longs.  These macros
- * manipulate such bit fields (the filesystem macros use chars).
- * FD_SETSIZE may be defined by the user, but the default here should
- * be enough for most uses.
- */
-#ifndef FD_SETSIZE
-#define FD_SETSIZE      256
-#endif
-
-typedef int32_t fd_mask;
-#define NFDBITS (sizeof(fd_mask) * NBBY)        /* bits per mask */
-
-#ifndef howmany
-#define howmany(x, y)   (((x) + ((y) - 1)) / (y))
-#endif
-
-typedef struct fd_set {
-	fd_mask fds_bits[howmany(FD_SETSIZE, NFDBITS)];
-} fd_set;
-
-#define FD_SET(n, p)    ((p)->fds_bits[(n)/NFDBITS] |= (1 << ((n) % NFDBITS)))
-#define FD_CLR(n, p)    ((p)->fds_bits[(n)/NFDBITS] &= ~(1 << ((n) % NFDBITS)))
-#define FD_ISSET(n, p)  ((p)->fds_bits[(n)/NFDBITS] & (1 << ((n) % NFDBITS)))
-#define FD_COPY(f, t)   bcopy(f, t, sizeof(*(f)))
-#define FD_ZERO(p)      bzero(p, sizeof(*(p)))
+#include <sys/select.h>
 
 #if defined(__STDC__) && defined(_KERNEL)
 /*
@@ -177,8 +162,6 @@ struct  buf;
 struct  tty;
 struct  uio;
 #endif
-/* Amiga - 48.3: */
-typedef int socklen_t;
-typedef u_int16_t in_port_t; 
+
 #endif /* !_POSIX_SOURCE */
 #endif /* !_SYS_TYPES_H_ */

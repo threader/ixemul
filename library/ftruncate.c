@@ -31,33 +31,29 @@
 #include "ixemul.h"
 #include "kprintf.h"
 
-#ifndef ACTION_SET_FILE_SIZE
-#define ACTION_SET_FILE_SIZE 1022
-#endif
-
 #define USE_SETFILESIZE_SEEK_WORKAROUND 1
 
 int
 ftruncate (int fd, off_t len)
 {
   usetup;
-  struct file *f;
-  if (u.u_parent_userdata)f = u.u_parent_userdata->u_ofile[fd];
-  else f = u.u_ofile[fd]; 
   int err, res;
   int omask;
 
+  res = -1;
   errno = EBADF;
   KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 
   /* if this is an open fd */
-  if (fd >= 0 && fd < NOFILE && f)
+  if (fd >= 0 && fd < NOFILE && u.u_ofile[fd])
     {
+      struct file *f = u.u_ofile[fd];
       if (f->f_type == DTYPE_FILE)
 	{
+          QUAD tres;
 	  #if USE_SETFILESIZE_SEEK_WORKAROUND
 	  BPTR fh;
-	  LONG opos;
+	  QUAD opos;
 	  #endif
 
 	  if (HANDLER_NIL (f))
@@ -67,24 +63,30 @@ ftruncate (int fd, off_t len)
 	      return -1;
 	    }
 
+	  if (!(f->f_flags & FWRITE))
+	    {
+	      errno = EINVAL;
+	      return -1;
+	    }
+
 	  err = 0;
 	  omask = syscall (SYS_sigsetmask, ~0);
 	  __get_file (f);
 	  #if USE_SETFILESIZE_SEEK_WORKAROUND
 	  fh = CTOBPTR(f->f_fh);
-	  opos = Seek(fh, 0, OFFSET_BEGINNING);
-	  res = SetFileSize(fh, len, OFFSET_BEGINNING);
-	  if (res == -1)
+	  opos = Seek64(fh, 0LL, OFFSET_BEGINNING);
+	  tres = SetFileSize64(fh, (QUAD) len, OFFSET_BEGINNING);
+	  if (tres == -1LL)
 	    err = __ioerr_to_errno(IoErr());
-	  else if (res < opos)
-	    opos = res;
-	  if (opos != -1)
-	    Seek(fh, opos, OFFSET_BEGINNING);
+	  else if (tres < opos)
+	    opos = tres;
+	  if (opos != -1LL)
+	    Seek64(fh, opos, OFFSET_BEGINNING);
 
-	  if (res != -1)
+	  if (tres != -1LL)
 	  #else
-	  res = SetFileSize(CTOBPTR(f->f_fh), len, OFFSET_BEGINNING);
-	  if (res == -1)
+	  tres = SetFileSize64(CTOBPTR(f->f_fh), (QUAD) len, OFFSET_BEGINNING);
+	  if (tres == -1LL)
 	    err = __ioerr_to_errno(IoErr());
 	  else
 	  #endif

@@ -45,6 +45,7 @@ static char rcsid[] = "$NetBSD: vsscanf.c,v 1.5 1995/02/02 02:10:57 jtc Exp $";
 
 #define _KERNEL
 #include "ixemul.h"
+#include "kprintf.h"
 #include "my_varargs.h"
 
 #include <stdio.h>

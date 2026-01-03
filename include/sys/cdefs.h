@@ -38,8 +38,8 @@
  *      @(#)cdefs.h     8.7 (Berkeley) 1/21/94
  */
 
-#ifndef _CDEFS_H_
-#define _CDEFS_H_
+#ifndef _SYS_CDEFS_H_
+#define _SYS_CDEFS_H_
 
 #include <machine/cdefs.h>
 
@@ -52,6 +52,59 @@
 #endif
 
 /*
+ * Macros to test the versions of gcc.
+ */
+#if defined __GNUC__ && !defined __GNUC_PREREQ
+#define __GNUC_PREREQ(maj, min) ((__GNUC__ << 16) + __GNUC_MINOR__ >= ((maj) << 16) + (min))
+#else
+# define __GNUC_PREREQ(maj, min) 0
+#endif
+
+#if defined __GNUC_PREREQ && !defined __GNUC_PREREQ__
+#define __GNUC_PREREQ__ __GNUC_PREREQ
+#endif
+
+/*
+ * __LEAF, __THROW et all
+ */
+#ifdef __GNUC__
+#if __GNUC_PREREQ(4,6) && !defined(_LIBC)
+#define __LEAF , __leaf__
+#define __LEAF_ATTR __attribute__ ((__leaf__))
+#else
+#define __LEAF
+#define __LEAF_ATTR
+#endif /* __GNUC_PREREQ(4,6) && !defined(_LIBC) */
+#if !defined(__cplusplus) && __GNUC_PREREQ(3,3)
+#define __THROW __attribute__ ((__nothrow__ __LEAF))
+#define __THROWNL __attribute__ ((__nothrow__))
+#define __NTH(f) __attribute__ ((__nothrow__ __LEAF)) f
+#define __NTHNL(f) __attribute__ ((__nothrow__)) f
+#else
+#if defined(__cplusplus) && __GNUC_PREREQ(2,8)
+#define __THROW throw()
+#define __THROWNL throw()
+#define __NTH(f) __LEAF_ATTR f throw()
+#define __NTHNL(f) f throw()
+#else
+#define __THROW
+#define __THROWNL
+#define __NTH(f) f
+#define __NTHNL(f) f
+#endif /* defined(__cplusplus) && __GNUC_PREREQ(2,8) */
+#endif /* !defined(__cplusplus) && __GNUC_PREREQ(3,3) */
+#else
+#if (defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)))
+#define __inline inline
+#else
+#define __inline
+#endif /* (defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L))) */
+#define __THROW
+#define __THROWNL
+#define __NTH(f) f
+#endif /* __GNUC__ */
+
+/*
  * The __CONCAT macro is used to concatenate parts of symbol names, e.g.
  * with "#define OLD(foo) __CONCAT(old,foo)", OLD(foo) produces oldfoo.
  * The __CONCAT macro is a bit tricky -- make sure you don't put spaces
@@ -60,20 +113,14 @@
  */
 #if defined(__STDC__) || defined(__cplusplus)
 #define __P(protos)     protos          /* full-blown ANSI C */
-#define __CONCAT(x,y)   x ## y
-#define __STRING(x)     #x
+#define __CONCAT1(x,y)  x ## y
+#define __CONCAT(x,y)   __CONCAT1(x,y)
+#define __STRING(x)     #x              /* stringify without expanding x */
+#define __XSTRING(x)    __STRING(x)     /* expand x, then stringify */
 
 #define __const         const           /* define reserved names to standard */
 #define __signed        signed
 #define __volatile      volatile
-#if defined(__cplusplus)
-#define __inline        inline          /* convert to C++ keyword */
-#else
-#ifndef __GNUC__
-#define __inline                        /* delete GCC keyword */
-#endif /* !__GNUC__ */
-#endif /* !__cplusplus */
-
 #else   /* !(__STDC__ || __cplusplus) */
 #define __P(protos)     ()              /* traditional C preprocessor */
 #define __CONCAT(x,y)   x/**/y
@@ -81,7 +128,6 @@
 
 #ifndef __GNUC__
 #define __const                         /* delete pseudo-ANSI C keywords */
-#define __inline
 #define __signed
 #define __volatile
 #endif  /* !__GNUC__ */
@@ -99,6 +145,36 @@
 #define volatile        __volatile
 #endif /* !NO_ANSI_KEYWORDS */
 #endif  /* !(__STDC__ || __cplusplus) */
+
+/*
+ * Compiler-dependent macros to help declare dead (non-returning) and
+ * pure (no side effects) functions, and unused variables.  They are
+ * null except for versions of gcc that are known to support the features
+ * properly (old versions of gcc-2 supported the dead and pure features
+ * in a different (wrong) way).
+ */
+#if __GNUC__ < 2 || __GNUC__ == 2 && __GNUC_MINOR__ < 5
+#define __dead2
+#define __pure2
+#define __unused
+#endif
+#if __GNUC__ == 2 && __GNUC_MINOR__ >= 5 && __GNUC_MINOR__ < 7
+#define __dead2         __attribute__((__noreturn__))
+#define __pure2         __attribute__((__const__))
+#define __unused
+#endif
+#if __GNUC__ == 2 && __GNUC_MINOR__ >= 7 || __GNUC__ >= 3
+#define __dead2         __attribute__((__noreturn__))
+#define __pure2         __attribute__((__const__))
+#define __unused        __attribute__((__unused__))
+#endif
+
+#ifdef __GNUC__
+#define __strong_reference(sym,aliassym) \
+	extern __typeof (sym) aliassym __attribute__ ((alias (#sym)));
+#define __weak_reference(sym,aliassym) \
+	extern __typeof (sym) aliassym __attribute__ ((weak, alias (#sym)));
+#endif
 
 /*
  * GCC1 and some versions of GCC2 declare dead (non-returning) and
@@ -123,4 +199,4 @@
 #define __pure
 #endif
 
-#endif /* !_CDEFS_H_ */
+#endif /* !_SYS_CDEFS_H_ */

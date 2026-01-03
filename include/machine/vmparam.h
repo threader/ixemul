@@ -40,6 +40,9 @@
  *      @(#)vmparam.h   7.3 (Berkeley) 5/7/91
  */
 
+#ifndef _MACHINE_VMPARAM_H_
+#define _MACHINE_VMPARAM_H_
+
 /*
  * Machine dependent constants for HP300
  */
@@ -251,3 +254,5 @@
 
 /* pcb base */
 #define pcbb(p)         ((u_int)(p)->p_addr)
+
+#endif /* _MACHINE_VMPARAM_H_ */

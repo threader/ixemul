@@ -31,18 +31,25 @@ struct mutex {
 
 /* Semaphore handling functions */
 
+void i_mutex_init(struct ix_mutex *_mutex)
+{
+  struct mutex *mutex = (struct mutex *)_mutex;
+  if (!mutex->initialized)
+  {
+    InitSemaphore(&mutex->un.sem);
+    mutex->initialized = 1;
+  }
+}
+
+
 int ix_mutex_lock(struct ix_mutex *_mutex)
 {
   usetup;
   struct mutex *mutex = (struct mutex *)_mutex;
   int old = u.p_sigmask;
 
-  if (!mutex->initialized)
-  {
-    InitSemaphore(&mutex->un.sem);
-    mutex->initialized = 1;
-  }
   u.p_sigmask = ~0;
+  i_mutex_init(_mutex);
   ObtainSemaphore(&mutex->un.sem);
   if (mutex->un.sem.ss_NestCount == 1)
     mutex->oldmask = old;
@@ -55,12 +62,8 @@ int ix_mutex_attempt_lock(struct ix_mutex *_mutex)
   struct mutex *mutex = (struct mutex *)_mutex;
   int old = u.p_sigmask;
 
-  if (!mutex->initialized)
-  {
-    InitSemaphore(&mutex->un.sem);
-    mutex->initialized = 1;
-  }
   u.p_sigmask = ~0;
+  i_mutex_init(_mutex);
   if (AttemptSemaphore(&mutex->un.sem))
   {
     if (mutex->un.sem.ss_NestCount == 1)
@@ -78,11 +81,7 @@ void ix_mutex_unlock(struct ix_mutex *_mutex)
   struct mutex *mutex = (struct mutex *)_mutex;
   int old = u.p_sigmask;
 
-  if (!mutex->initialized)
-  {
-    InitSemaphore(&mutex->un.sem);
-    mutex->initialized = 1;
-  }
+  i_mutex_init(_mutex);
   if (mutex->un.sem.ss_NestCount == 1)
     old = mutex->oldmask;
   if (mutex->un.sem.ss_NestCount)
@@ -91,6 +90,11 @@ void ix_mutex_unlock(struct ix_mutex *_mutex)
 }
 
 static struct ix_mutex mutex_library_base;
+
+void init_ix_lock(void)
+{
+  i_mutex_init(&mutex_library_base);
+}
 
 void ix_lock_base(void)
 {

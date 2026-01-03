@@ -35,9 +35,9 @@ int
 fchmod(int fd, mode_t mode)
 {
   usetup;
-  struct file *f = u.u_ofile[fd];
+  struct file *f;
 
-  if (fd >= 0 && fd < NOFILE && f)
+  if (fd >= 0 && fd < NOFILE && (f = u.u_ofile[fd]))
     {
       f->f_stb.st_mode = mode;
       f->f_stb_dirty |= FSDF_MODE;

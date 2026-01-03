@@ -40,6 +40,9 @@
  *      @(#)frame.h     7.2 (Berkeley) 11/2/90
  */
 
+#ifndef _MACHINE_FRAME_H_
+#define _MACHINE_FRAME_H_
+
 struct frame {
 	int     __ALIGN2__ f_regs[16];
 	short   f_stackadj;
@@ -155,3 +158,5 @@ struct fpframe {
 #define fpf_res1        FPF_u1.FPF_nonnull.FPF_res1
 #define fpf_idle        FPF_u2.FPF_idle
 #define fpf_busy        FPF_u2.FPF_busy
+
+#endif /* _MACHINE_FRAME_H_ */

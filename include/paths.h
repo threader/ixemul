@@ -39,7 +39,7 @@
 #define _PATHS_H_
 
 /* Default search path. */
-#define _PATH_DEFPATH   "/usr/bin:/bin:/c"
+#define _PATH_DEFPATH   "/usr/sbin:/usr/bin:/sbin:/bin:/mossys/c:/c"
 /* All standard utilities path. */
 #define _PATH_STDPATH \
 	"/usr/bin:/bin:/usr/sbin:/sbin:/usr/contrib/bin:/usr/old/bin"

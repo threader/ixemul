@@ -17,6 +17,9 @@
  *      @(#)ip_var.h    7.5 (Berkeley) 6/29/88
  */
 
+#ifndef _NETINET_IP_VAR_H_
+#define _NETINET_IP_VAR_H_
+
 /*
  * Overlay for ip header used by other protocols (tcp, udp).
  */
@@ -110,3 +113,5 @@ u_short ip_id;                          /* ip packet ctr, for ids */
 
 struct  mbuf *ip_srcroute();
 #endif
+
+#endif /* _NETINET_IP_VAR_H_ */

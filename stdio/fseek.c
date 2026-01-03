@@ -54,22 +54,23 @@ static char rcsid[] = "$NetBSD: fseek.c,v 1.8 1995/03/05 06:56:09 jtc Exp $";
 #include <errno.h>
 #include "local.h"
 
-#define POS_ERR (-(fpos_t)1)
+#define POS_ERR (-(off_t)1)
 
 /*
  * Seek the given file to the given offset.
  * `Whence' must be one of the three SEEK_* macros.
  */
 int
-fseek(fp, offset, whence)
+fseek(fp, o_offset, whence)
 	register FILE *fp;
-	long offset;
+	long o_offset;
 	int whence;
 {
-	register fpos_t (*seekfn) __P((void *, fpos_t, int));
-	fpos_t target, curoff;
-	size_t n;
-	struct stat st;
+	fpos64_t offset = o_offset;
+	register off64_t (*seekfn) __P((void *, fpos64_t, int));
+	fpos64_t target, curoff;
+	fpos64_t n;
+	struct stat64 st;
 	int havepos;
 	usetup;
 
@@ -97,8 +98,8 @@ fseek(fp, offset, whence)
 		if (fp->_flags & __SOFF)
 			curoff = fp->_offset;
 		else {
-			curoff = (*seekfn)(fp->_cookie, (fpos_t)0, SEEK_CUR);
-			if (curoff == -1L)
+			curoff = _call_seekfn(fp, (fpos64_t) 0LL, SEEK_CUR);
+			if (curoff == -1LL)
 				return (EOF);
 		}
 		if (fp->_flags & __SRD) {
@@ -138,7 +139,7 @@ fseek(fp, offset, whence)
 		goto dumb;
 	if ((fp->_flags & __SOPT) == 0) {
 		if (seekfn != __sseek ||
-		    fp->_file < 0 || fstat(fp->_file, &st) ||
+		    fp->_file < 0 || fstat64(fp->_file, &st) ||
 		    (st.st_mode & S_IFMT) != S_IFREG) {
 			fp->_flags |= __SNPT;
 			goto dumb;
@@ -154,7 +155,7 @@ fseek(fp, offset, whence)
 	if (whence == SEEK_SET)
 		target = offset;
 	else {
-		if (fstat(fp->_file, &st))
+		if (fstat64(fp->_file, &st))
 			goto dumb;
 		target = st.st_size + offset;
 	}
@@ -163,7 +164,7 @@ fseek(fp, offset, whence)
 		if (fp->_flags & __SOFF)
 			curoff = fp->_offset;
 		else {
-			curoff = (*seekfn)(fp->_cookie, (fpos_t)0, SEEK_CUR);
+			curoff = _call_seekfn(fp, (fpos64_t) 0LL, SEEK_CUR);
 			if (curoff == POS_ERR)
 				goto dumb;
 		}
@@ -216,7 +217,7 @@ fseek(fp, offset, whence)
 	 * ensures that we only read one block, rather than two.
 	 */
 	curoff = target & ~(fp->_blksize - 1);
-	if ((*seekfn)(fp->_cookie, curoff, SEEK_SET) == POS_ERR)
+	if (_call_seekfn(fp, curoff, SEEK_SET) == POS_ERR)
 		goto dumb;
 	fp->_r = 0;
 	fp->_p = fp->_bf._base;
@@ -238,7 +239,7 @@ fseek(fp, offset, whence)
 	 */
 dumb:
 	if (__sflush(fp) ||
-	    (*seekfn)(fp->_cookie, (fpos_t)offset, whence) == POS_ERR) {
+	    _call_seekfn(fp, offset, whence) == POS_ERR) {
 		return (EOF);
 	}
 	/* success: clear EOF indicator and discard ungetc() data */

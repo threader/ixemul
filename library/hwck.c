@@ -16,9 +16,39 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: hwck.c,v 1.3 1994/10/18 09:12:51 rluebbert Exp $
+ *  $Id: hwck.c,v 1.2 2021/02/22 02:03:10 piru Exp $
  *
  *  $Log: hwck.c,v $
+ *  Revision 1.2  2021/02/22 02:03:10  piru
+ *  removed unused variable
+ *
+ *  Revision 1.1.1.1  2005/03/15 15:57:09  laire
+ *  a new beginning
+ *
+ *  Revision 1.6  2002/06/14 17:23:30  laire
+ *  removed __pos__. Needs a test(i couldn^t)
+ *
+ *  Revision 1.5  2001/06/01 17:40:09  emm
+ *  Simplified signal handling. Minor old fixes.
+ *
+ *  Revision 1.4  2000/07/23 19:17:33  emm
+ *  Added ppc stack extension support. Improved glues. Fixed some bugs.
+ *
+ *  Revision 1.3  2000/06/20 22:17:20  emm
+ *  First attempt at a native MorphOS ixemul
+ *
+ *  Revision 1.2  2000/05/18 19:52:07  emm
+ *  MorphOS support added. Not fully working.
+ *
+ *  Revision 1.1.1.1  2000/05/07 19:38:04  emm
+ *  Imported sources
+ *
+ *  Revision 1.2  2000/05/04 19:33:16  nobody
+ *  Replaced tc_Launch polling by exceptions
+ *
+ *  Revision 1.1.1.1  2000/04/29 00:48:50  nobody
+ *  Initial import
+ *
  * Revision 1.3  1994/10/18  09:12:51  rluebbert
  * Check for math emulation code (881 || 882) in 040s.  Assume no FPU otherwise.
  * No 040 FPU instruction support yet.
@@ -36,7 +66,6 @@
 #include <stdarg.h>
 #include <string.h>
 #include <proto/intuition.h>
-#include <intuition/intuition.h>
 
 int has_fpu = 0;
 int has_68010_or_up = 0;
@@ -45,11 +74,16 @@ int has_68030_or_up = 0;
 int has_68040_or_up = 0;
 int has_68060_or_up = 0;
 
-static int show_msg(char *title, const char *msg, va_list ap, char *gadgetformat)
+#ifdef __MORPHOS__
+#define GET_VA_ARRAY(x) __va_overflow(x)
+#else
+#define GET_VA_ARRAY(x) x
+#endif
+
+static int show_msg(char *title, const char *msg, char *ap, char *gadgetformat)
 {
   struct IntuitionBase *IntuitionBase;
-  u_char old_flags;
-  struct Task *me = FindTask(0);
+  int old_except;
   int ret = 0;
 
   /*
@@ -57,10 +91,9 @@ static int show_msg(char *title, const char *msg, va_list ap, char *gadgetformat
    * sure that no signals are processed while in here.
    * Since this function may be called at random points in initialization,
    * it is not safe to call sigsetmask() here, so I have to resort to the
-   * more drastic solution of temporarily turning off TF_LAUNCH
+   * more drastic solution of temporarily turning off exceptions
    */
-  old_flags = me->tc_Flags;
-  me->tc_Flags &= ~TF_LAUNCH;
+  old_except = SetExcept(0, ~0);
 
   if (title == NULL)
     title = "ixemul.library message";
@@ -68,11 +101,11 @@ static int show_msg(char *title, const char *msg, va_list ap, char *gadgetformat
   if ((IntuitionBase = (struct IntuitionBase *)OpenLibrary("intuition.library", 0)))
     {
       struct EasyStruct panic = {
-        sizeof(struct EasyStruct),
-        0,
-        title,
-        (char *)msg,
-        gadgetformat
+	sizeof(struct EasyStruct),
+	0,
+	title,
+	(char *)msg,
+	gadgetformat
       };
 
       ret = EasyRequestArgs(NULL, &panic, NULL, ap);
@@ -80,35 +113,38 @@ static int show_msg(char *title, const char *msg, va_list ap, char *gadgetformat
       CloseLibrary ((struct Library *) IntuitionBase);
    }
 
+#ifdef mc68000
   if (ixemulbase && (ix.ix_flags & ix_create_enforcer_hit) && has_68020_or_up)
     {
-      asm ("movel #0,d0 \n\
-            move.l d0,0xdeaddead \n\
-            nop \n\
-            add.l #2,sp \n\
-            move.l d0,0xdeaddead \n\
-            nop \n\
-            sub.l #2,sp" : /* no output */ : );
+      asm ("movel #0,d0
+	    move.l d0,0xdeaddead
+	    nop
+	    add.l #2,sp
+	    move.l d0,0xdeaddead
+	    nop
+	    sub.l #2,sp" : /* no output */ : );
     }
-  me->tc_Flags = old_flags;
+#endif
+
+  SetExcept(old_except, ~0);
   return ret;
 }
 
 void ix_panic(const char *msg, ...)
 {
   va_list ap;
-        
+	
   va_start(ap, msg);
-  show_msg(NULL, msg, ap, "Abort");
+  show_msg(NULL, msg, GET_VA_ARRAY(ap), "Abort");
   va_end(ap);
 }
 
 void panic(const char *msg, ...)
 {
   va_list ap;
-        
+	
   va_start(ap, msg);
-  show_msg(NULL, msg, ap, "Abort");
+  show_msg(NULL, msg, GET_VA_ARRAY(ap), "Abort");
   va_end(ap);
   abort();
 }
@@ -116,32 +152,22 @@ void panic(const char *msg, ...)
 void ix_warning(const char *msg, ...)
 {
   va_list ap;
-        
+	
   va_start(ap, msg);
-  if (!show_msg(NULL, msg, ap, "Continue|Abort"))
-    exit(0);
+  if (!show_msg(NULL, msg, GET_VA_ARRAY(ap), "Continue|Abort"))
+    exit(20);
   va_end(ap);
 }
 
-int ix_reqtry(const char *msg, ...)
-{
-  va_list ap;
-  int rc;
-  
-  va_start(ap, msg);
-  rc = show_msg(NULL, msg, ap, "Try Again|Ignore");
-  va_end(ap);
-  
-  return(rc);
-}
+#ifdef NATIVE_MORPHOS
+#define ix_vreq _varargs68k_ix_req
+#endif
 
-int ix_req(char *title, char *button1, char *button2, char *msg, ...)
+int ix_vreq(char *title, char *button1, char *button2, char *msg, char *ap)
 {
-  va_list ap;
   char *butfmt;
   int result;
-        
-  va_start(ap, msg);
+	
   if (button1 == NULL)
     button1 = "Abort";
   if (button2 == NULL)
@@ -161,8 +187,19 @@ int ix_req(char *title, char *button1, char *button2, char *msg, ...)
   }
 
   result = show_msg(title, msg, ap, butfmt);
-  va_end(ap);
   return result;
+}
+
+int ix_req(char *title, char *button1, char *button2, char *fmt, ...) __attribute__((varargs68k));
+
+int ix_req(char *title, char *button1, char *button2, char *msg, ...)
+{
+  int ret;
+  va_list ap;
+  va_start(ap, msg);
+  ret = ix_vreq(title, button1, button2, msg, GET_VA_ARRAY(ap));
+  va_end(ap);
+  return ret;
 }
 
 struct ixemul_base *ix_init_glue(struct ixemul_base *ixbase)

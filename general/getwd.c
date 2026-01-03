@@ -46,7 +46,7 @@ _GetPathFromLock (BPTR lock, char *buffer, int buffer_length)
   BPTR fl, next_fl;
   int length;
   struct FileInfoBlock *fib;
-  int omask;
+  //int omask;
   char *result = 0;
 
   /* Allocate space on stack for fib. */
@@ -64,7 +64,7 @@ _GetPathFromLock (BPTR lock, char *buffer, int buffer_length)
   /* Duplicate the lock so that the directory structure can't change
      while we're doing this. */
 
-  omask = syscall (SYS_sigsetmask, ~0);
+  //omask = syscall (SYS_sigsetmask, ~0);
   fl = DupLock (lock);
 
   /* Follow the chain of directories and build the name in 'buffer' */
@@ -116,7 +116,7 @@ _GetPathFromLock (BPTR lock, char *buffer, int buffer_length)
   result = buffer;
 
 ret:
-  syscall (SYS_sigsetmask, omask);
+  //syscall (SYS_sigsetmask, omask);
   return result;
 }
 
@@ -127,6 +127,7 @@ _get_pwd (char *buffer, int buffer_length)
   usetup;
   struct Process *proc;
   char *result, *colon;
+  int omask;
   extern char *index (const char *, int);
 
   if (u.u_is_root)
@@ -176,6 +177,8 @@ _get_pwd (char *buffer, int buffer_length)
 
   /* try NameFromLock first as GetCurrentDirName is limited by
      CommandLineInterface size. - Piru */
+  omask = syscall (SYS_sigsetmask, ~0);
+
   if (NameFromLock(proc->pr_CurrentDir, buffer, buffer_length) ||
       GetCurrentDirName (buffer, buffer_length))
     {
@@ -187,6 +190,8 @@ _get_pwd (char *buffer, int buffer_length)
 
       result = _GetPathFromLock(proc->pr_CurrentDir, buffer, buffer_length);
     }
+
+  syscall (SYS_sigsetmask, omask);
 
 #if 1
   /* hack, convert "Ram Disk:" -> "RAM:" */
@@ -238,19 +243,60 @@ getwd (char *buffer)
   return path;
 }
 
+static char *
+dynamic_getcwd (void)
+{
+  size_t buffer_length = 254;
+  usetup;
+
+  for (;;)
+    {
+      char *buffer;
+      int savederrno;
+
+      buffer = (char *) syscall (SYS_malloc, buffer_length + 2);
+      if (buffer == 0L)
+        {
+          errno = ENOMEM;
+          KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
+          return 0L;
+        }
+
+      if (_get_pwd (buffer, buffer_length))
+          return buffer;
+
+      savederrno = errno;
+      syscall (SYS_free, buffer);
+      errno = savederrno;
+
+      if (savederrno != ERANGE)
+        {
+          KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
+          return 0L;
+        }
+
+      if (buffer_length > 32768)
+        {
+          /* insane dir name size, bail out */
+          errno = ENAMETOOLONG;
+          return 0L;
+        }
+
+      buffer_length = (buffer_length + 2) * 2 - 2;
+   }
+}
 
 char *
 getcwd (char *buffer, size_t buffer_length)
 {
+  int allocated = 0;
+  char *res;
   usetup;
 
   if (buffer == 0L)
     {
       if (buffer_length == 0)
-	{
-	  /* Lame implementation of this extension, feel free to improve. */
-	  buffer_length = 254;
-	}
+          return dynamic_getcwd ();
 
       /* Could be  buffer_length as is IMO - Piru */
       buffer = (char *) syscall (SYS_malloc, buffer_length + 2);
@@ -260,6 +306,7 @@ getcwd (char *buffer, size_t buffer_length)
 	  KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 	  return 0L;
 	}
+      allocated = 1;
     }
   else
     {
@@ -271,5 +318,14 @@ getcwd (char *buffer, size_t buffer_length)
 	}
     }
 
-  return _get_pwd (buffer, buffer_length);
+  res = _get_pwd (buffer, buffer_length);
+
+  if (res == 0L && allocated)
+    {
+      int savederrno = errno;
+      syscall (SYS_free, buffer);
+      errno = savederrno;
+    }
+
+  return res;
 }

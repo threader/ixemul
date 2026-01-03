@@ -37,8 +37,8 @@
 
 #include <_G_config.h>
 
-#ifndef _ANSI_H_
-#define _ANSI_H_
+#ifndef _MACHINE_ANSI_H_
+#define _MACHINE_ANSI_H_
 
 #define __need___valist
 #include <stdarg.h>
@@ -52,12 +52,24 @@
  *      #undef  _BSD_SIZE_T_
  *      #endif
  */
+#ifndef _BSD_CLOCK_T_
 #define _BSD_CLOCK_T_   _G_clock_t              /* clock() */
+#endif
+#ifndef _BSD_PTRDIFF_T_
 #define _BSD_PTRDIFF_T_ _G_ptrdiff_t            /* ptr1 - ptr2 */
+#endif
+#ifndef _BSD_SIZE_T_
 #define _BSD_SIZE_T_    _G_size_t               /* sizeof() */
+#endif
+#ifndef _BSD_SSIZE_T_
 #define _BSD_SSIZE_T_   _G_ssize_t              /* byte count or error */
+#endif
+#ifndef _BSD_TIME_T_
 #define _BSD_TIME_T_    _G_time_t               /* time() */
+#endif
+#ifndef _BSD_VA_LIST_
 #define _BSD_VA_LIST_   __gnuc_va_list          /* va_list */
+#endif
 
 /*
  * Runes (wchar_t) is declared to be an ``int'' instead of the more natural
@@ -73,7 +85,11 @@
  * and rune_t are typedef'd, _WCHAR_T_ will be undef'd, but _RUNE_T remains
  * defined for ctype.h.
  */
+#ifndef _BSD_WCHAR_T_
 #define _BSD_WCHAR_T_   _G_wchar_t              /* wchar_t */
+#endif
+#ifndef _BSD_RUNE_T_
 #define _BSD_RUNE_T_    _G_wchar_t              /* rune_t */
+#endif
 
-#endif  /* _ANSI_H_ */
+#endif  /* _MACHINE_ANSI_H_ */

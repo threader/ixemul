@@ -59,6 +59,11 @@ static struct List packets = {
 
 static struct ix_mutex psem;
 
+void init_trace(void)
+{
+  i_init_mutex (&psem);
+}
+
 /* for each function traced, the trace_entry() function decides whether
    the trace_exit() function is invoked or not.
    If trace_entry() returns false, trace_exit() is not invoked.
@@ -81,6 +86,7 @@ trace_entry (int scall, int (*func)(int, ...),
   struct Task *me = SysBase->ThisTask;
   struct user *u_ptr = getuser(me);
   int te_action, handler_active;
+  pid_t mypid;
 
   /* for safety, don't do anything if running in Forbid() or Disable() */
   if (SysBase->TDNestCnt >= 0 || SysBase->IDNestCnt >= 0)
@@ -132,6 +138,7 @@ trace_entry (int scall, int (*func)(int, ...),
 	break;
     }
 
+  mypid = getpid();
   /* don't use syscall() here.. */
   ix_mutex_lock(&psem);
   handler_active = 0;
@@ -139,7 +146,7 @@ trace_entry (int scall, int (*func)(int, ...),
        (ntp = (struct trace_packet *) tp->tp_message.mn_Node.ln_Succ);
        tp  = ntp)
     {
-      if ((!tp->tp_pid || tp->tp_pid == (pid_t) me) &&
+      if ((!tp->tp_pid || tp->tp_pid == mypid) &&
 	  (!tp->tp_syscall || tp->tp_syscall == scall))
 	{
 	  Remove ((struct Node *) tp);
@@ -152,9 +159,9 @@ trace_entry (int scall, int (*func)(int, ...),
 	  /* wanted to use u.u_sync_mp here, but this leads to some
 	     deadlock situations when the port is used for packets.. */
 	  tp->tp_message.mn_ReplyPort = (struct MsgPort *) me;
-	  SetSignal (0, SIGBREAKF_CTRL_E);
+	  SetSignal (0, /* SIGBREAKF_CTRL_E change this, signal already used */);
 	  PutMsg (tp->tp_tracer_port, (struct Message *) tp);
-	  Wait (SIGBREAKF_CTRL_E);
+	  Wait (/*SIGBREAKF_CTRL_E FIXME */);
 	  /* the last handler wins ;-)) */
 	  te_action = tp->tp_action;
 	  handler_active = 1;
@@ -196,7 +203,7 @@ trace_entry (int scall, int (*func)(int, ...),
 	     (ntp = (struct trace_packet *) tp->tp_message.mn_Node.ln_Succ);
 	     tp  = ntp)
 	  {
-	    if ((!tp->tp_pid || tp->tp_pid == (pid_t) me) &&
+	    if ((!tp->tp_pid || tp->tp_pid == mypid) &&
 		(!tp->tp_syscall || tp->tp_syscall == scall))
 	      {
 		Remove ((struct Node *) tp);
@@ -207,9 +214,9 @@ trace_entry (int scall, int (*func)(int, ...),
 		KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 		tp->tp_errno = u.u_errno;
 		tp->tp_message.mn_ReplyPort = (struct MsgPort *) me;
-		SetSignal (0, SIGBREAKF_CTRL_E);
+		SetSignal (0, /*SIGBREAKF_CTRL_E fix me */);
 		PutMsg (tp->tp_tracer_port, (struct Message *) tp);
-		Wait (SIGBREAKF_CTRL_E);
+		Wait (/*SIGBREAKF_CTRL_E fix me */);
 
 		error = errno;
 		/* should be safe.. */

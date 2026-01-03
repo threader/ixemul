@@ -87,17 +87,17 @@ __swrite(cookie, buf, n)
 	return (write(fp->_file, buf, n));
 }
 
-fpos_t
+off64_t
 __sseek(cookie, offset, whence)
 	void *cookie;
-	fpos_t offset;
+	off64_t offset;
 	int whence;
 {
 	register FILE *fp = cookie;
-	register off_t ret;
-	
-	ret = lseek(fp->_file, (off_t)offset, whence);
-	if (ret == -1L)
+	register off64_t ret;
+
+	ret = lseek64(fp->_file, offset, whence);
+	if (ret == -1LL)
 		fp->_flags &= ~__SOFF;
 	else {
 		fp->_flags |= __SOFF;

@@ -39,7 +39,7 @@ RANLIB =        @RANLIB@
 
 # Tools used to produce 68k executables.
 
-CC68K =         @CC68K@ -V3.4.0
+CC68K =         @CC68K@
 AS68K =         @AS68K@
 AR68K =         @AR68K@
 CFLAGS68K =     @CFLAGS68K@
@@ -69,7 +69,7 @@ BASE =          glue stack static net db
 CPUOSONLY =     ixnet
 
 # Directories that depend on the CPU, FPU and OS type
-CPUFPUOS =      general string stdlib stdio wchar library
+CPUFPUOS =      general string stdlib stdio wchar math gdtoa library
 
 # Directories that depend on both baserel/baserel32/no-baserel and CPU/FPU type
 # None at the moment, although 'stack' and 'static' should be moved here
@@ -87,7 +87,7 @@ DIRS =          $(BASE) $(CPUOSONLY) $(CPUFPUOS) $(BASECPUFPU)
 ###
 ###  Note that libsrc, which builds the runtime startup files and all
 ###  versions of libc.a, and utils completely ignore the base/cpu/fpu variables,
-###  so these are handled in the all:
+###  so these are handled in the all: target.
 ###
 ###  There is one special combination: "notrap.soft-float".
 ###  In this case an 68000.soft-float version will be compiled with the -DNOTRAP
@@ -118,10 +118,10 @@ OTHER_CFLAGS = -static -Wall -O2 -DNOTRAP
 M68K_CFLAGS = -fomit-frame-pointer
 
 # Flags used when compiling ppc code (MorphOS and PowerUp)
-POWERPC_CFLAGS = -mmultiple -fsigned-char
+POWERPC_CFLAGS = -fsigned-char
 
 # Flags used when compiling for MorphOS
-MORPHOS_CFLAGS = -DNATIVE_MORPHOS
+MORPHOS_CFLAGS = -DNATIVE_MORPHOS -D_LARGEFILE64_SOURCE -D__IXEMUL_EXEC_MIXING_ALLOWED
 
 # Flags used when compiling for PowerUp
 POWERUP_CFLAGS = -DSHAREDL
@@ -244,11 +244,17 @@ endif
 all:    $(gcc-m68k-ok) $(m68k-base-targets) $(m68k-cpu-os-targets) $(m68k-cpu-fpu-os-targets) \
 	$(m68k-base-cpu-fpu-targets) $(gcc-ppc-ok) $(ppc-base-targets) $(ppc-cpu-os-targets) \
 	$(ppc-cpu-fpu-os-targets) $(ppc-base-cpu-fpu-targets)
-	@(cd libsrc && $(MAKE) $(FLAGS_TO_PASS) CC=m68k-amigaos-gcc) 
-	@(cd libsrc && $(MAKE) $(PPC_FLAGS_TO_PASS) "OTHER_CFLAGS=$(MORPHOS_CFLAGS)" "OS=$(os)")
-	@(cd utils && $(MAKE) $(FLAGS_TO_PASS) CC=m68k-amigaos-gcc)
+	@(cd libsrc && $(MAKE) $(PPC_FLAGS_TO_PASS) "OTHER_CFLAGS=$(MORPHOS_CFLAGS)" "OS=morphos")
+# jacek: msdata+mstrict-aling produce fucked linklibs!
+#	@(cd libsrc && $(MAKE) $(PPC_FLAGS_TO_PASS) "OTHER_CFLAGS=$(MORPHOS_CFLAGS) -msdata=none -mstrict-align" "OS=morphos")
+	@(cd utils && $(MAKE) $(FLAGS_TO_PASS) CC=ppc-morphos-gcc)
+#        @(cd libsrc && $(MAKE) $(FLAGS_TO_PASS))
 #        @(cd man && $(MAKE) $(FLAGS_TO_PASS))
 
+all-but-library-and-ixnet: $(gcc-m68k-ok) $(m68k-base-targets) $(m68k-cpu-os-targets) $(m68k-cpu-fpu-os-targets) \
+	$(m68k-base-cpu-fpu-targets) $(gcc-ppc-ok) $(ppc-base-targets) $(filter-out ixnet.%,$(ppc-cpu-os-targets)) \
+	$(filter-out library.%,$(ppc-cpu-fpu-os-targets)) $(ppc-base-cpu-fpu-targets)
+	@(cd libsrc && $(MAKE) $(PPC_FLAGS_TO_PASS) "OTHER_CFLAGS=$(MORPHOS_CFLAGS)" "OS=morphos")
 
 #inlines:    ../inlines/Makefile
 #	 @(cd ../inlines &&$(MAKE))

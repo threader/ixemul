@@ -17,8 +17,8 @@
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#ifndef _SYS_TRACECNTL_H
-#define _SYS_TRACECNTL_H
+#ifndef _SYS_TRACECNTL_H_
+#define _SYS_TRACECNTL_H_
 
 #include <sys/types.h>
 #include <sys/syscall.h>
@@ -75,4 +75,4 @@ enum trace_cmd {
    -1: handler not installed, library configured without tracecntl support */
 int tracecntl (enum trace_cmd, struct trace_packet *);
 
-#endif /* _SYS_TRACECNTL */
+#endif /* _SYS_TRACECNTL_ */

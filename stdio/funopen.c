@@ -50,6 +50,41 @@ static char rcsid[] = "$NetBSD: funopen.c,v 1.4 1995/02/02 02:09:44 jtc Exp $";
 #include <errno.h>
 #include "local.h"
 
+#warning "Perhaps there should also be a funopen64 function?"
+
+fpos64_t _call_seekfn(FILE *fp, fpos64_t off, int whence)
+{
+	usetup;
+
+	/*
+	 * Technically any caller of this function should have tested for
+	 * this case already, but lets be paranoid.
+	 */
+	if (fp->_seek == 0)
+	{
+		errno = ESPIPE;
+		return -1LL;
+	}
+
+	if (fp->_seek == (void *) funopen)
+	{
+		/*
+		 * Ok this is a funopen special filehandle with 32bit 'fpos_t'
+		 * offset. If the passed 'off' cannot fit into 32bit value, fail
+		 * right away. Otherwise let the _seek32 determine the result,
+		 * if available. - Piru
+		 */
+		if (fp->_seek32 == 0 || off < -0x80000000LL || off > 0x7fffffffLL)
+		{
+			errno = ESPIPE;
+			return -1LL;
+		}
+		return (fpos64_t) fp->_seek32(fp->_cookie, (fpos_t) off, whence);
+	}
+
+	return fp->_seek(fp->_cookie, off, whence);
+}
+
 FILE *
 funopen(cookie, readfn, writefn, seekfn, closefn)
 	const void *cookie;
@@ -84,7 +119,8 @@ funopen(cookie, readfn, writefn, seekfn, closefn)
 	fp->_cookie = (void *)cookie;
 	fp->_read = readfn;
 	fp->_write = writefn;
-	fp->_seek = seekfn;
+	fp->_seek = (void *) funopen; /* magic value meaning seek32 is to be used */
+	fp->_seek32 = seekfn;
 	fp->_close = closefn;
 	return (fp);
 }

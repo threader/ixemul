@@ -1,8 +1,6 @@
 #include <wchar.h>
 
-#undef mbsinit
-
-int mbsinit(const mbstate_t *mbs)
+int mbsinit(const mbstate_t* s)
 {
-	return 1;
+	return (!s || !s->sofar);
 }

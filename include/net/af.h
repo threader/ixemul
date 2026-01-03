@@ -17,6 +17,9 @@
  *      @(#)af.h        7.3 (Berkeley) 6/27/88
  */
 
+#ifndef _NET_AF_H_
+#define _NET_AF_H_
+
 /*
  * Address family routines,
  * used in handling generic sockaddr structures.
@@ -44,3 +47,5 @@ struct afhash {
 #ifdef _KERNEL
 struct  afswitch afswitch[];
 #endif
+
+#endif /* _NET_AF_H_ */

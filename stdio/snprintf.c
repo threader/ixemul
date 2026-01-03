@@ -45,6 +45,7 @@ static char rcsid[] = "$NetBSD: snprintf.c,v 1.4 1995/02/02 02:10:35 jtc Exp $";
 
 #define _KERNEL
 #include "ixemul.h"
+#include "kprintf.h"
 #include "my_varargs.h"
 
 #include <stdio.h>
@@ -99,7 +100,7 @@ _varargs68k_snprintf(char *str, size_t n, const char *fmt, char *ap1)
 	{
 		f._bf._base = f._p = (void *)-1;
 		f._bf._size = f._w = 0;
-		dprintf("null varargs68k_snprintf fp 0x%lx\n", &f);
+		//dprintf("null varargs68k_snprintf fp 0x%lx\n", &f);
 	}
 	else
 	{

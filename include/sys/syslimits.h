@@ -33,6 +33,9 @@
  *      @(#)syslimits.h 7.4 (Berkeley) 2/4/91
  */
 
+#ifndef _SYS_SYSLIMITS_H_
+#define _SYS_SYSLIMITS_H_
+
 #define ARG_MAX         20480   /* max bytes for an exec function */
 #define CHILD_MAX       40      /* max simultaneous processes */
 #define LINK_MAX        32767   /* max file link count */
@@ -43,6 +46,9 @@
 #define OPEN_MAX        512     /* max open files per process */
 #define PATH_MAX        1024    /* max number of bytes in pathname */
 #define PIPE_BUF        512     /* max number of bytes for atomic pipe writes */
+#define HOST_NAME_MAX   256     /* max length of a hostname */
+#define LOGIN_NAME_MAX  12      /* max length of a login name */
+#define TZNAME_MAX      255     /* max number of bytes in a timezone name */
 
 #define BC_BASE_MAX     99      /* max ibase/obase values allowed by bc(1) */
 #define BC_DIM_MAX      2048    /* max array elements allowed by bc(1) */
@@ -52,3 +58,6 @@
 #define EXPR_NEST_MAX   32      /* max expressions nested in expr(1) */
 #define LINE_MAX        2048    /* max length in bytes of an input line */
 #define RE_DUP_MAX      255     /* max repeated RE's using interval notation */
+#define SYMLOOP_MAX     16      /* max number of symbolic links seen in a pathname */
+
+#endif /* _SYS_SYSLIMITS_H_ */

@@ -191,6 +191,38 @@
 	LP1(0x126, LONG, TCP_SocketBaseTagList, struct TagItem *, taglist, a0, \
 	, AMITCP_BASE_NAME)
 
+#define TCP_bpf_open(__p0) \
+	LP1(366, LONG , TCP_bpf_open, LONG , __p0, d0, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_close(__p0) \
+	LP1(372, LONG , TCP_bpf_close, LONG , __p0, d0, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_set_interrupt_mask(__p0, __p1) \
+	LP2(396, LONG , TCP_bpf_set_interrupt_mask, LONG , __p0, d0,  ULONG , __p1, d1, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_read(__p0, __p1, __p2) \
+	LP3(378, LONG , TCP_bpf_read, LONG , __p0, d0, void *, __p1, a0, LONG , __p2, d1, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_write(__p0, __p1, __p2) \
+	LP3(384, LONG , TCP_bpf_write, LONG , __p0, d0, void *, __p1, a0, LONG , __p2, d1, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_set_notify_mask(__p0, __p1) \
+	LP2(390, LONG , TCP_bpf_set_notify_mask, LONG , __p0, d1, ULONG , __p1, d0, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_ioctl(__p0, __p1, __p2) \
+	LP3(402, LONG , TCP_bpf_ioctl, LONG , __p0, d0, ULONG , __p1, d1, UBYTE *, __p2, a0, \
+	, AMITCP_BASE_NAME)
+
+#define TCP_bpf_data_waiting(__p0) \
+	LP1(408, LONG , TCP_bpf_data_waiting, LONG , __p0, d0, \
+	, SOCKET_BASE_NAME)
+
 #ifndef NO_INLINE_STDARG
 #define TCP_SocketBaseTags(tags...) \
 	({ULONG _tags[] = { tags }; TCP_SocketBaseTagList((struct TagItem *)_tags);})
@@ -394,6 +426,38 @@
 #define TCP_WaitSelect(nfds, readfds, writefds, execptfds, timeout, maskp) \
 	LP6(0x7e, LONG, TCP_WaitSelect, LONG, nfds, d0, fd_set *, readfds, a0, fd_set *, writefds, a1, fd_set *, execptfds, a2, struct timeval *, timeout, a3, ULONG *, maskp, d1, \
 	, AMITCP_BASE_NAME, IF_CACHEFLUSHALL, NULL, 0, IF_CACHEFLUSHALL, NULL, 0)
+
+#define TCP_bpf_open(__p0) \
+	LP1(366, LONG , TCP_bpf_open, LONG , __p0, d0, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_close(__p0) \
+	LP1(372, LONG , TCP_bpf_close, LONG , __p0, d0, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_set_interrupt_mask(__p0, __p1) \
+	LP2(396, LONG , TCP_bpf_set_interrupt_mask, LONG , __p0, d0,  ULONG , __p1, d1, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_read(__p0, __p1, __p2) \
+	LP3(378, LONG , TCP_bpf_read, LONG , __p0, d0, void *, __p1, a0, LONG , __p2, d1, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_write(__p0, __p1, __p2) \
+	LP3(384, LONG , TCP_bpf_write, LONG , __p0, d0, void *, __p1, a0, LONG , __p2, d1, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_set_notify_mask(__p0, __p1) \
+	LP2(390, LONG , TCP_bpf_set_notify_mask, LONG , __p0, d1, ULONG , __p1, d0, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_ioctl(__p0, __p1, __p2) \
+	LP3(402, LONG , TCP_bpf_ioctl, LONG , __p0, d0, ULONG , __p1, d1, UBYTE *, __p2, a0, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
+
+#define TCP_bpf_data_waiting(__p0) \
+	LP1(408, LONG , TCP_bpf_data_waiting, LONG , __p0, d0, \
+	, AMITCP_BASE_NAME, 0, 0, 0, 0, 0, 0)
 
 #endif
 

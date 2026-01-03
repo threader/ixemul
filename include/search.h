@@ -1,5 +1,5 @@
-#ifndef _SEARCH_H
-#define _SEARCH_H
+#ifndef _SEARCH_H_
+#define _SEARCH_H_
 
 /* search.h -- declarations for POSIX/SVID-compatible search functions */
 
@@ -10,4 +10,4 @@ typedef enum { FIND, ENTER } ACTION;
 /* TSEARCH(3C) */
 typedef enum { preorder, postorder, endorder, leaf } VISIT;
 
-#endif /* _SEARCH_H */
+#endif /* _SEARCH_H_ */

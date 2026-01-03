@@ -41,7 +41,6 @@
 #include <sys/cdefs.h>
 #include <sys/types.h>
 #include <sys/unistd.h>
-#include <stdio.h>
 
 #define STDIN_FILENO    0       /* standard input file descriptor */
 #define STDOUT_FILENO   1       /* standard output file descriptor */
@@ -68,7 +67,9 @@ int      execlp __P((const char *, const char *, ...));
 int      execv __P((const char *, char * const *));
 int      execve __P((const char *, char * const *, char * const *));
 int      execvp __P((const char *, char * const *));
+#ifdef _KERNEL
 pid_t    fork __P((void));
+#endif
 long     fpathconf __P((int, int));             /* not yet */
 char    *getcwd __P((char *, size_t));
 gid_t    getegid __P((void));
@@ -101,9 +102,6 @@ int      unlink __P((const char *));
 ssize_t  write __P((int, const void *, size_t));
 
 #ifndef _POSIX_SOURCE
-
-/* structure timeval required for select() */
-#include <sys/time.h>
 
 int      acct __P((const char *));
 char    *brk __P((const char *));
@@ -151,7 +149,6 @@ int      revoke __P((const char *));
 int      rresvport __P((int *));
 int      ruserok __P((const char *, int, const char *, const char *));
 char    *sbrk __P((int));
-int      select __P((int, fd_set *, fd_set *, fd_set *, struct timeval *));
 int      setdomainname __P((const char *, int));
 int      setegid __P((gid_t));
 int      seteuid __P((uid_t));
@@ -175,7 +172,7 @@ int      truncate __P((const char *, off_t));
 int      ttyslot __P((void));
 u_int    ualarm __P((u_int, u_int));
 int      undelete __P((const char *));
-void     usleep __P((u_int));
+int      usleep __P((u_int));
 void    *valloc __P((size_t));                  /* obsoleted by malloc() */
 pid_t    vfork __P((void));
 
@@ -188,6 +185,16 @@ extern   int optreset;
 int      getsubopt __P((char **, char * const *, char **));
 extern   char *suboptarg;               /* getsubopt(3) external variable */
 #endif /* !_POSIX_SOURCE */
+
+#ifdef _LARGEFILE64_SOURCE
+off64_t  lseek64 __P((int, off64_t, int));
+int      ftruncate64 __P((int, off64_t));
+int      truncate64 __P((const char *, off64_t));
+int64_t  pread64 __P((int, void *, u_int64_t, off64_t));
+int64_t  pwrite64 __P((int, const void *, u_int64_t, off64_t));
+#endif
+ssize_t  pread __P((int, void *, size_t, off_t));
+ssize_t  pwrite __P((int, const void *, size_t, off_t));
 __END_DECLS
 
 #endif /* !_UNISTD_H_ */

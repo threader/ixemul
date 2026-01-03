@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -88,7 +89,7 @@ mkdir (const char *path, mode_t perm)
   int omask;
   usetup;
   char *buf = alloca(strlen(path) + 4);
-  LONG err;
+  LONG err = 0;
 
   buf = ix_to_ados(buf, path);
 
@@ -99,7 +100,27 @@ mkdir (const char *path, mode_t perm)
   if (!lock)
     {
       err = IoErr();
-      if (err == ERROR_OBJECT_NOT_FOUND)
+      if (err == ERROR_IS_SOFT_LINK)
+	{
+	  char *pathpos = PathPart(buf);
+	  if (pathpos != buf) /* There must be a dir component */
+	    {
+	      BPTR dirlock;
+	      char oldch = *pathpos;
+	      *pathpos = '\0';
+	      dirlock = Lock(buf, ACCESS_READ);
+	      if (dirlock)
+		{
+		  dirlock = CurrentDir(dirlock);
+		  *pathpos = oldch;
+		  lock = CreateDir(FilePart(buf));
+		  if (!lock)
+		    err = IoErr();
+		  UnLock(CurrentDir(dirlock));
+		}
+	    }
+	}
+      else if (err == ERROR_OBJECT_NOT_FOUND)
 	{
 	  buf = check_root(buf);
 	  if (buf && *buf)

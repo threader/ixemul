@@ -35,9 +35,12 @@
  *      @(#)route.h     8.3 (Berkeley) 4/19/94
  */
 
+#ifndef _NET_ROUTE_H_
+#define _NET_ROUTE_H_
+
 /*
  * Kernel resident routing tables.
- * 
+ *
  * The routing tables are initialized when interface addresses
  * are set by making entries for all directly connected interfaces.
  */
@@ -262,3 +265,5 @@ int      rtredirect __P((struct sockaddr *, struct sockaddr *,
 int      rtrequest __P((int, struct sockaddr *,
 	    struct sockaddr *, struct sockaddr *, int, struct rtentry **));
 #endif /* _KERNEL */
+
+#endif /* _NET_ROUTE_H_ */

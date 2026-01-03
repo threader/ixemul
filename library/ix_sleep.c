@@ -17,14 +17,16 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: ix_sleep.c,v 1.1.1.1 2005/03/15 15:57:09 laire Exp $
+ *  $Id: ix_sleep.c,v 1.3 2021/02/21 21:21:32 piru Exp $
  *
  */
 
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
-#define KPRINTF //kprintf
+
+#include <unistd.h>
+
 #define __time_req (u.u_time_req)
 #define __tport    (u.u_sync_mp)
 
@@ -80,14 +82,13 @@ KPRINTF(("tsleep(%s, %lx), p_sig = %lx, mask = %lx\n", wmesg, waitchan, u.p_sig,
   sm.sm_signal = u.u_sleep_sig;
 
   wait_sigs =  (1 << sm.sm_signal) | SIGBREAKF_CTRL_C;
-  //Delay(1);
-#if 1
+
+#if 0
   if (timo)
     {
       #warning "This looks all wrong. Apparently timo is always 0 though. - Piru"
-	
-      __time_req->tr_time.tv_sec = timo / 1000;
-      __time_req->tr_time.tv_usec = timo % 1000;
+      __time_req->tr_time.tv_sec = timo % 60;
+      __time_req->tr_time.tv_usec = timo / 60;
       __time_req->tr_node.io_Command = TR_ADDREQUEST;
       SetSignal (0, 1 << __tport->mp_SigBit);
       SendIO((struct IORequest *)__time_req);
@@ -110,8 +111,8 @@ KPRINTF(("... wait() = %08lx, TDNestCnt = %ld\n", res, SysBase->TDNestCnt));
   if (((u.p_sigignore & sigmask(SIGMSG)) || !(u.p_sigcatch & sigmask(SIGMSG)))
       && (res & SIGBREAKF_CTRL_C))
     {
-      struct Process *proc = (struct Process *)(u.u_session ? u.u_session->pgrp : getpid());
-      _psignalgrp(proc, SIGINT);
+      pid_t pgrp = u.u_session ? u.u_session->pgrp : getpid();
+      _psignalgrp(pgrp, SIGINT);
     }
 
   SetSignal (0, res);
@@ -122,10 +123,9 @@ KPRINTF(("... wait() = %08lx, TDNestCnt = %ld\n", res, SysBase->TDNestCnt));
 KPRINTF(("permit\n"));
   Permit();
 
-#if 1
+#if 0
   if (timo)
     {
-      if (! CheckIO ((struct IORequest *)__time_req))
       AbortIO ((struct IORequest *)__time_req);
       WaitIO ((struct IORequest *)__time_req);
     }

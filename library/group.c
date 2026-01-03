@@ -347,10 +347,10 @@ getgrent(void)
      
       if ((name = (char *)syscall(SYS_getenv, "GROUP")))
 	return (struct group *)syscall(SYS_getgrnam, name);
-    case (gid_t)(-2):
+    case (uid_t)(-2):
       u.u_nextgid = -1;
       return (struct group *)&builtin_nogroup;
-    case (gid_t)(-1):
+    case (uid_t)(-1):
       return 0;        
   }
 }
@@ -510,12 +510,29 @@ int getgroups(int gidsetlen, int *gidset)
       return -1;
     }
 
-  if (gidsetlen < 1)
+  if (gidsetlen < 0)
     {
       errno = EINVAL;
       KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 
       return -1;
+    }
+
+  /* Qeurying the total number of groups? */
+  if (gidsetlen == 0)
+    {
+      if (muBase)
+        {
+          struct muExtOwner *me = muGetTaskExtOwner (NULL);
+          if (me)
+            {
+              int i = me->NumSecGroups + 1;
+              muFreeExtOwner (me);
+              return i;
+            }
+          return 1; /* nobody */
+        }
+      return u.u_ngroups;
     }
 
   if (muBase)

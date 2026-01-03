@@ -1,8 +1,7 @@
 #### Start of system configuration section. ####
 
 srcdir =        @srcdir@
-
-VPATH :=         $(srcdir)
+VPATH =         @srcdir@
 
 # Common prefix for machine-independent installed files.
 prefix =        @prefix@
@@ -36,17 +35,16 @@ NATIVE_LDFLAGS= @NATIVE_LDFLAGS@
 
 # For now we only build one CPU/FPU flavor of libc.a, which is the most generic version.
 
-ifeq ($(CPU), powerpc) 
+ifeq ($(OS), morphos)
 CPUDIR          = powerpc
 FPUDIR          = ppc
-FLAVOR_FLAGS    = -mmultiple -mcpu=604e
+FLAVOR_FLAGS    = -mcpu=604e
 OTHER_CFLAGS    = -DNATIVE_MORPHOS
 else
 CPUDIR          = 68000
 FPUDIR          = soft-float
 FLAVOR_CFLAGS   =
 OTHER_CFLAGS    =  -fomit-frame-pointer
-RANLIB = m68k-amigaos-ranlib
 endif
 
 ALL_CFLAGS =    $(CFLAGS) $(FLAVOR_CFLAGS) $(OTHER_CFLAGS) $(INCS) $(DEFS)
@@ -55,7 +53,7 @@ DEFS =
 INCS =          -I$(srcdir) -I$(srcdir)/../library -I$(srcdir)/../include -I. #-I/p
 SHELL =         /bin/sh
 
-ifeq ($(CPU), powerpc) 
+ifeq ($(OS),morphos)
 NATIVE_FLAGS = $(NATIVE_CFLAGS) $(INC) -DNATIVE_MORPHOS -DCPU_$(FPU)
 else
 NATIVE_FLAGS = $(NATIVE_CFLAGS) $(INC) -DCPU_$(CPU) -DFPU_$(FPU)
@@ -71,7 +69,7 @@ OBJ =           $(SRC:.c=.o)
 # 'glue' must be the first item in this list!
 LIBS =          glue static stack net db
 
-ifeq ($(CPU), powerpc)
+ifeq ($(OS), morphos)
 NOBASELIBS :=   $(foreach d, $(LIBS),../$(d)/morphos/lib$(d).a)
 BASELIBS :=     $(foreach d, $(LIBS),../$(d)/morphos-rel/lib$(d).a)
 LBASELIBS :=    $(foreach d, $(LIBS),../$(d)/morphos-rel32/lib$(d).a)
@@ -81,9 +79,9 @@ BASELIBS :=     $(foreach d, $(LIBS),../$(d)/baserel/lib$(d).a)
 LBASELIBS :=    $(foreach d, $(LIBS),../$(d)/baserel32/lib$(d).a)
 endif
 
-ifeq ($(CPU), powerpc)
+ifeq ($(OS), morphos)
 
-all:            libc.a libb32c.a crt0.o lcrt0.o scrt0.o crt0i.o lcrt0i.o scrt0i.o crt0ni.o
+all:            libc.a libb32c.a crt0.o lcrt0.o scrt0.o crt0i.o lcrt0i.o scrt0i.o crt0ni.o mcount.o mcrt0.o gcrt0.o
 
 bcrt0.o:        crt0.c version.h
 		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -mbaserel -DSUPPORT_CTORS -DBASECRT0 $(INCS) -c $< -o $@
@@ -120,6 +118,15 @@ crt0i.o:        crt0.c version.h
 
 crt0ni.o:       crt0n.c
 		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -DSUPPORT_INIT -c $< -o $@
+		
+mcount.o:         mcount.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -DSUPPORT_CTORS $(INCS) -c -DCRT0 $< -o $@
+		
+mcrt0.o:        crt0.c version.h gmon.c gmon.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) $(INCS) -c -DMCRT0 -fno-omit-frame-pointer $< -o $@
+		
+gcrt0.o:        mcrt0.o
+		cp $< $@
 
 
 else
@@ -127,22 +134,22 @@ else
 all:            libc.a libc_p.a libbc.a libb32c.a crt0.o lcrt0.o bcrt0.o rcrt0.o \
 		mcrt0.o gcrt0.o scrt0.o
 
-bcrt0.o:        crt0_68k.c version.h
-		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -O0 -fbaserel -DBASECRT0 $(INCS) -c $< -o $@
+bcrt0.o:        crt0.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -fbaserel -DBASECRT0 $(INCS) -c $< -o $@
 
-rcrt0.o:        crt0_68k.c version.h
-		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -O0 -fbaserel -DBASECRT0 -DRCRT0 $(INCS) -c $< -o $@
+rcrt0.o:        crt0.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -fbaserel -DBASECRT0 -DRCRT0 $(INCS) -c $< -o $@
 
-lcrt0.o:        crt0_68k.c version.h
-		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -O0 -m68020 -fbaserel32 -DBASECRT0 -DLBASE $(INCS) -c $< -o $@
+lcrt0.o:        crt0.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -m68020 -fbaserel32 -DBASECRT0 -DLBASE $(INCS) -c $< -o $@
 
-scrt0.o:        crt0_68k.c version.h
-		$(CC) $(CFLAGS) $(OTHER_CFLAGS)  -O0 -m68020 -fbaserel32 -DBASECRT0 -DRCRT0 -DLBASE $(INCS) -c $< -o $@
+scrt0.o:        crt0.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) -m68020 -fbaserel32 -DBASECRT0 -DRCRT0 -DLBASE $(INCS) -c $< -o $@
 
-crt0.o:         crt0_68k.c version.h
-		$(CC) $(CFLAGS) $(OTHER_CFLAGS) $(INCS) -c -O0 -DCRT0 $< -o $@
+crt0.o:         crt0.c version.h
+		$(CC) $(CFLAGS) $(OTHER_CFLAGS) $(INCS) -c -DCRT0 $< -o $@
 
-mcrt0.o:        crt0_68k.c version.h gmon.c gmon.h
+mcrt0.o:        crt0.c version.h gmon.c gmon.h
 		$(CC) $(CFLAGS) $(OTHER_CFLAGS) $(INCS) -c -DMCRT0 -fno-omit-frame-pointer $< -o $@
 
 gcrt0.o:        mcrt0.o

@@ -14,13 +14,6 @@
 	  library/shm.c/shmget_allocate_segment()/seq
 
 
-2003-12-28  Harry Sintonen  <sintonen@iki.fi>
-
-	* MorphOS: Make setjmp/longjmp save (used? vrsave?) vector (altivec)
-	  registers. This must be dynamic, the same lib must work with no
-	  altivec!
-
-
 1999-09-03  David Zaroski  <zaroski@cronus.ninemoons.com>
 
 	* The following are in prioritized order

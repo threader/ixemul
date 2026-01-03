@@ -33,9 +33,13 @@
  *      @(#)resource.h  7.5 (Berkeley) 3/17/91
  */
 
-#ifndef _RESOURCE_H_
-#define _RESOURCE_H_
+#ifndef _SYS_RESOURCE_H_
+#define _SYS_RESOURCE_H_
+
+#ifndef _SYS_TIME_H_
 #include <sys/time.h>
+#endif /* _SYS_TIME_H_ */
+
 /*
  * Process priority specifications to get/setpriority.
  */
@@ -89,6 +93,8 @@ struct  rusage {
 
 #define RLIM_NLIMITS    9               /* number of resource limits */
 
+#define RLIMIT_NOFILE RLIMIT_OFILE
+
 #define RLIM_INFINITY   0x7fffffff
 
 struct rlimit {
@@ -108,4 +114,4 @@ int     setrlimit __P((int, const struct rlimit *));
 __END_DECLS
 
 #endif  /* !_KERNEL */
-#endif  /* !_RESOURCE_H_ */
+#endif  /* !_SYS_RESOURCE_H_ */

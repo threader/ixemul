@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2021 Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -38,24 +39,51 @@ int
 ioctl (int fd, unsigned long cmd, void *arg)
 {
   usetup;
-  struct file *f = u.u_ofile[fd];
+  struct file *f;
 
   /* if this is an open fd */
-  if (fd >= 0 && fd < NOFILE && f)
+  if (fd >= 0 && fd < NOFILE && (f = u.u_ofile[fd]))
       if (f->f_ioctl)
 	{
-	  /* split the ioctl-cmd into its subparts */
-	  int arglen, inout;
-	  
-	  inout  = cmd >> 30; /* this ignores IOC_VOID */
-	  arglen = (cmd >> 16) & IOCPARM_MASK;
-	  
-	  return (*f->f_ioctl)(f, cmd, inout, arglen, arg);
+	  switch (cmd)
+	    {
+	      case FIOCLEX:
+		u.u_pofile[fd] |= UF_EXCLOSE;
+	        return 0;
+
+	      case FIONCLEX:
+		u.u_pofile[fd] &= ~UF_EXCLOSE;
+		return 0;
+
+	      default:
+		{
+		  /* split the ioctl-cmd into its subparts */
+		  int arglen, inout;
+
+		  inout  = cmd >> 30; /* this ignores IOC_VOID */
+		  arglen = (cmd >> 16) & IOCPARM_MASK;
+
+		  return (*f->f_ioctl)(f, cmd, inout, arglen, arg);
+		}
+	    }
 	}
       else
 	{
-	  errno = EIO;
-	  KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
+	  switch (cmd)
+	    {
+	      case FIOCLEX:
+		u.u_pofile[fd] |= UF_EXCLOSE;
+	        return 0;
+
+	      case FIONCLEX:
+		u.u_pofile[fd] &= ~UF_EXCLOSE;
+		return 0;
+
+	      default:
+		errno = EIO;
+		KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
+		break;
+	    }
 	}
   else
     {

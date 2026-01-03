@@ -54,6 +54,5 @@ setbuf(fp, buf)
 	FILE *fp;
 	char *buf;
 {
-	
 	(void) setvbuf(fp, buf, buf ? _IOFBF : _IONBF, BUFSIZ);
 }

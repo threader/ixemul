@@ -44,26 +44,27 @@
 #include <proto/icon.h>
 
 #include <string.h>
+#include <stdlib.h>
 
 /* wb_parse():
  *
- *	A more or less decent rewrite of Manx' original
- *	wb_parse() routine which will do the following:
+ *      A more or less decent rewrite of Manx' original
+ *      wb_parse() routine which will do the following:
  *
- *	- if open_wb_window is zero no console window
- *	  will be opened.
+ *      - if open_wb_window is zero no console window
+ *        will be opened.
  *
- *	- if default_wb_window points to a valid string
- *	  it will be used to open the window.
+ *      - if default_wb_window points to a valid string
+ *        it will be used to open the window.
  *
- *	- if everything fails, read the icon file,
- *	  scan it for a "WINDOW" tool type and take
- *	  the corresponding tool type entry string
- *	  (somewhat primitive if compared to the Macintosh
- *	  way of doing it...).
+ *      - if everything fails, read the icon file,
+ *        scan it for a "WINDOW" tool type and take
+ *        the corresponding tool type entry string
+ *        (somewhat primitive if compared to the Macintosh
+ *        way of doing it...).
  *
- *	This routine will return TRUE if it was able to
- *	open an output file, FALSE otherwise.
+ *      This routine will return TRUE if it was able to
+ *      open an output file, FALSE otherwise.
  */
 
 int
@@ -71,8 +72,9 @@ __ix_wb_parse(struct Process *ThisProcess, struct WBStartup *WBenchMsg,
 	  const char *default_wb_window)
 {
   struct Library *IconBase;
-  char	*WindowName = NULL;
-  int	fd = -1;
+  const char *WindowName = NULL;
+  char *TmpWindowName = NULL;
+  int   fd = -1;
   usetup;
 
   /* Are we to open a console window? */
@@ -92,6 +94,7 @@ __ix_wb_parse(struct Process *ThisProcess, struct WBStartup *WBenchMsg,
 	  else
 	    {
 	      /* Open icon.library. */
+	      int omask = syscall (SYS_sigsetmask, ~0);
 
 	      if ((IconBase = OpenLibrary("icon.library", 0)))
 		{
@@ -103,20 +106,25 @@ __ix_wb_parse(struct Process *ThisProcess, struct WBStartup *WBenchMsg,
 		    {
 		      /* Look for a "WINDOW" tool type. */
 
-		      WindowName = (u_char *) FindToolType((u_char **)Icon->do_ToolTypes, "WINDOW");
+		      WindowName = (const char *) FindToolType((u_char **)Icon->do_ToolTypes, "WINDOW");
 		      if (WindowName)
-			WindowName = strdup (WindowName);
+			WindowName = TmpWindowName = strdup (WindowName);
 		      FreeDiskObject(Icon);
 		    }
 		  CloseLibrary(IconBase);
 		}
+	      syscall (SYS_sigsetmask, omask);
 	    }
 	}
 
 	/* Are we to open a file? */
 
 	if (WindowName)
-	  fd = syscall (SYS_open, WindowName, 2);
+	  {
+	    fd = syscall (SYS_open, WindowName, 2);
+	    if (TmpWindowName)
+	      free(TmpWindowName);
+	  }
 	if (fd != -1)
 	  {
 	    /* this fd "should" be 0, since we didn't open any files
@@ -131,15 +139,15 @@ __ix_wb_parse(struct Process *ThisProcess, struct WBStartup *WBenchMsg,
 	    syscall (SYS_dup2, fd, NOFILE - 1);
 	    syscall (SYS_close, fd);
 
-            /* Apparently use of CONSOLE: gave problems with
-               Emacs, so we continue to use "*" instead. */
+	    /* Apparently use of CONSOLE: gave problems with
+	       Emacs, so we continue to use "*" instead. */
 	    fd = syscall (SYS_open, "*", 0);
 	    if (fd != -1)
 	      ThisProcess->pr_CIS = CTOBPTR (u.u_ofile[fd]->f_fh);
 
 	    fd = syscall (SYS_open, "*", 1);
 	    ThisProcess->pr_COS = CTOBPTR (u.u_ofile[fd]->f_fh);
-	    return 1;
+	    return TRUE;
 	  }
     }
   return FALSE;

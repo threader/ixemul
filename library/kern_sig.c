@@ -17,7 +17,7 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: kern_sig.c,v 1.1.1.1 2005/03/15 15:57:08 laire Exp $
+ *  $Id: kern_sig.c,v 1.6 2021/02/21 21:21:32 piru Exp $
  *
  *  Since the code originated from Berkeley, the following copyright
  *  header applies as well. The code has been changed, it's not the
@@ -49,7 +49,7 @@
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
-#define KPRINTF //kprintf 
+
 #include <stdio.h>
 #include <string.h>
 
@@ -398,8 +398,8 @@ int i;
    * save it here and mark the proc structure
    * to indicate this (should be in u.).
    */
-KPRINTF("sigsuspend(%08lx)\n", mask);
-KPRINTF("handling sigs 0. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt);
+KPRINTF(("sigsuspend(%08lx)\n", mask));
+KPRINTF(("handling sigs 0. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt));
   Forbid();
   p->u_oldmask = p->p_sigmask;
   p->p_flag |= SOMASK;
@@ -417,7 +417,7 @@ KPRINTF("handling sigs 0. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCn
   while (ix_sleep ((caddr_t)p, "sigsuspend") == 0);
   Permit();
 //Delay(2);
-KPRINTF("handling sigs 1. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt);
+KPRINTF(("handling sigs 1. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt));
   setrun (SysBase->ThisTask);
 //Delay(1);
 //while(i=CURSIG(p))
@@ -425,14 +425,14 @@ KPRINTF("handling sigs 1. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCn
 
   p->p_sigmask = p->u_oldmask;
 
-KPRINTF("handling sigs 2. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt);
+KPRINTF(("handling sigs 2. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt));
   if (CURSIG (p))
     setrun (SysBase->ThisTask);
 //Delay(1);
 //while(i=CURSIG(p))
 //    psig(p, i);
 
-KPRINTF("handled sigs. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt);
+KPRINTF(("handled sigs. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, SysBase->IDNestCnt));
 
   /* always return EINTR rather than ERESTART... */
   errno = EINTR;
@@ -443,7 +443,7 @@ KPRINTF("handled sigs. TDNestCnt = %ld, IDNestCnt = %ld\n", SysBase->TDNestCnt, 
 
 int
 sigpause (int mask)
-{ //Delay(1);
+{
   return sigsuspend (&mask);
 }
 
@@ -474,19 +474,32 @@ siginit(struct user *p)
  * This looks for the process p, validates it, and checks, whether the process
  * is currently using our signal mechanism (checks magic cookie in struct user)
  */
-struct Task *
-pfind (pid_t p)
+static struct Task *
+_pfind (pid_t p, int allowpid)
 {
-  struct Task *t;
+  struct Task *t = NULL;
+  struct user *tu;
   usetup;
-  if (p && !(p & 1))
+
+  if (allowpid && p == 0)
+    return SysBase->ThisTask;
+
+  Forbid();
+
+#ifdef NATIVE_MORPHOS
+  if (allowpid)
+    t = FindTaskByPID(p);
+
+  if (!allowpid && t == NULL && p & !(p & 3))
+#else
+  if (t == NULL && p & !(p & 3))
+#endif
     {
       /* have to check if the task really exists */
 
       struct List *exectasklist;
-      struct Node * execnode;
+      struct Node *execnode;
 
-      Disable();
       exectasklist = &(SysBase->TaskWait);
       for (execnode = exectasklist->lh_Head; execnode->ln_Succ;
 	   execnode = execnode->ln_Succ)
@@ -494,7 +507,7 @@ pfind (pid_t p)
 	  if ((pid_t)execnode == p)
 	    break;
 	}
-      if (execnode == NULL)
+      if (execnode->ln_Succ == NULL)
 	{
 	  exectasklist = &(SysBase->TaskReady);
 	  for (execnode = exectasklist->lh_Head; execnode->ln_Succ;
@@ -504,24 +517,68 @@ pfind (pid_t p)
 		break;
 	    }
 	}
-      Enable();
-      if (execnode == NULL)
-	return 0;
-      t = (struct Task *) p;
-      if (t->tc_Node.ln_Type == NT_TASK ||
-	  t->tc_Node.ln_Type == NT_PROCESS)
+      if (execnode->ln_Succ == NULL)
 	{
-	  struct user *tu = getuser(t);
+	  Permit();
+	  return NULL;
+	}
+      t = (struct Task *) p;
+    }
 
-	  if (tu && !((int)getuser(t) & 1) && tu->u_ixbase == u.u_ixbase)
-	    return t;
+  tu = getuser(t);
+
+  if (tu && TypeOfMem(tu) && tu->u_ixbase == u.u_ixbase)
+    {
+      Permit();
+      return t;
+    }
+
+  Permit();
+  return NULL;
+}
+
+struct Task *
+pfind (pid_t p)
+{
+  return _pfind(p, 1);
+}
+
+struct Task *
+ptfind (pid_t p)
+{
+  return _pfind(p, 0);
+}
+
+#ifndef NATIVE_MORPHOS
+static int
+_validatetaskptr(struct Task *p) /* must be called within Forbid() */
+{
+  struct List *exectasklist;
+  struct Node *execnode;
+
+  if (SysBase->ThisTask == p)
+    return 1;
+
+  exectasklist = &(SysBase->TaskWait);
+  for (execnode = exectasklist->lh_Head; execnode->ln_Succ;
+       execnode = execnode->ln_Succ)
+    {
+      if ((struct Task *)execnode == p)
+	break;
+    }
+  if (execnode->ln_Succ == NULL)
+    {
+      exectasklist = &(SysBase->TaskReady);
+      for (execnode = exectasklist->lh_Head; execnode->ln_Succ;
+           execnode = execnode->ln_Succ)
+	{
+	  if ((struct Task *)execnode == p)
+	    break;
 	}
     }
-  else if (! p)
-    return SysBase->ThisTask;
-
-  return 0;
+  return execnode->ln_Succ != NULL;
 }
+#endif
 
 /* ARGSUSED */
 int
@@ -529,7 +586,6 @@ kill(pid_t pid, int signo)
 {
   register struct Task *t;
   usetup;
-  
 KPRINTF(("kill(%lx, %ld)\n", pid, signo));
   if ((unsigned) signo >= NSIG)
     {
@@ -537,28 +593,41 @@ KPRINTF(("kill(%lx, %ld)\n", pid, signo));
       KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
       return -1;
     }
-  
+
   if (pid >= 0)
     {
       /* kill single process */
-      t = pfind(pid);
+      Forbid();
+
+#ifndef NATIVE_MORPHOS
+      if ((pid_t)SysBase->ThisTask == pid) /* kill self? */
+	t = (struct Task *)pid;
+      else
+#endif
+	t = pfind(pid);
 
       if (t == 0)
 	{
 	  /* there is a small chance, if pid == 0, that we may send the signal
 	   * as well. If signo == SIGINT, and pid refers to a valid Task, we send
 	   * it a SIGBREAKF_CTRL_C */
-	  if ((signo == SIGINT) && pid && !(pid & 1))
+	  if ((signo == SIGINT) && pid)
 	    {
-	      t = (struct Task *) pid;
-	      if (t->tc_Node.ln_Type == NT_TASK ||
-		  t->tc_Node.ln_Type == NT_PROCESS)
+#ifdef NATIVE_MORPHOS
+	      t = FindTaskByPID(pid);
+#else
+	      if (!(pid & 3) && _validatetaskptr((struct Task *) pid))
+		t = (struct Task *) pid;
+#endif
+	      if (t)
 		{
 		  Signal (t, SIGBREAKF_CTRL_C);
+		  Permit();
 		  return 0;
 		}
 	    }
 
+	  Permit();
 	  errno = ESRCH;
 	  KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
 	  return -1;
@@ -567,7 +636,8 @@ KPRINTF(("kill(%lx, %ld)\n", pid, signo));
       if (signo)
 	_psignal(t, signo);
 KPRINTF(("kill: done.\n"));
-      return (0);
+      Permit();
+      return 0;
     }
 
   /* signalling process groups is not (yet) implemented */
@@ -730,6 +800,7 @@ _psignal(struct Task *t, int sig)       /* MAY be called in Supervisor/Interrupt
    */
   if (p->p_stat == SSTOP && (p->p_flag & STRC))
     return;
+
   setrun(t);
 }
 
@@ -780,18 +851,18 @@ issig(struct user *p)   /* called in SUPERVISOR */
   else
 #endif*/
     {
-      asm volatile (" \n\
-	movel a5,a0 \n\
-	lea   Lget_sr,a5 \n\
-	movel 4:w,a6 \n\
-	jsr   a6@(-0x1e) \n\
-	movel a1,%0 \n\
-	bra   Lskip \n\
-    Lget_sr: \n\
-	movew sp@,a1        | get sr register from the calling function \n\
-	rte \n\
-    Lskip: \n\
-	movel a0,a5 \n\
+      asm volatile ("
+	movel a5,a0
+	lea   Lget_sr,a5
+	movel 4:w,a6
+	jsr   a6@(-0x1e)
+	movel a1,%0
+	bra   Lskip
+    Lget_sr:
+	movew sp@,a1        | get sr register from the calling function
+	rte
+    Lskip:
+	movel a0,a5
 	    " : "=g" (sr) : : "a0", "a1", "a6");
     }
 #endif
@@ -889,8 +960,7 @@ restart:
        * Return the signal's number, or fall through
        * to clear it from the pending mask.
        */
-	  int temp1 = p->u_signal[sig];
-      switch (((int)p->u_signal[sig]))
+      switch ((int)p->u_signal[sig])
 	{
 	case (int)SIG_DFL:
 #if notyet
@@ -1047,7 +1117,6 @@ KPRINTF(("psig(%ld)\n", sig));
 	}
       /* we can't call exit() when in supervisor mode, have to do this just like
        * it was a signal passed on its own frame */
-	 
       sendsig(p, (sig_t)sig_exit, sig, 0, 0, 0);
   } while ((sig = CURSIG(p)));
 }
@@ -1062,7 +1131,7 @@ static int sigprocessgrp(struct Process *proc, int pgrp, int signal, int test)
       for (p = getuser(proc)->p_cptr; p; p = getuser(p)->p_osptr)
 	{
 	  if (getuser(p) == NULL)
-	    return 0;
+	    break;
 	  if (sigprocessgrp(p, pgrp, signal, test) == 0)
 	    return 0;
 	}
@@ -1070,6 +1139,8 @@ static int sigprocessgrp(struct Process *proc, int pgrp, int signal, int test)
     }
   for (p = getuser(proc)->p_cptr; p; p = getuser(p)->p_osptr)
     {
+      if (getuser(p) == NULL)
+	break;
       sigprocessgrp(p, pgrp, signal, test);
     }
   if (getuser(proc)->p_pgrp == pgrp)
@@ -1077,9 +1148,14 @@ static int sigprocessgrp(struct Process *proc, int pgrp, int signal, int test)
   return 1;
 }
 
-void _psignalgrp(struct Process *proc, int signal)
+void _psignalgrp(pid_t pgrp, int signal)
 {
   struct Process *p;
+#ifdef NATIVE_MORPHOS
+  struct Process *proc = pgrp > 0 ? (struct Process *) FindTaskByPID(pgrp) : NULL;
+#else
+  struct Process *proc = pgrp > 0 ? (struct Process *) pgrp : NULL;
+#endif
   struct Process *ok = proc;
   if (proc == NULL || getuser(proc) == NULL)
     return;

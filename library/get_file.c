@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020        Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -32,17 +33,25 @@
 
 #define _KERNEL
 #include "ixemul.h"
+#include "kprintf.h"
 
 int __get_file (struct file *f)
 {
   int res = 0;
+  struct Task *self = SysBase->ThisTask;
 
   Forbid ();
-  for (;;)
+  if (f->f_ownerproc == self)
+    {
+      f->f_lock_cnt++;
+    }
+  else for (;;)
     {
       if (!(f->f_sync_flags & FSFF_LOCKED))
 	{
 	  f->f_sync_flags |= FSFF_LOCKED;
+          f->f_ownerproc = self;
+          f->f_lock_cnt = 1;
 	  /* got it ! */
 	  break;
 	}
@@ -54,7 +63,7 @@ int __get_file (struct file *f)
 	}
       /* have to always recheck whether we really got the lock */
     }
-  Permit ();      
+  Permit ();
   return res;
 }
 
@@ -62,9 +71,18 @@ int __get_file (struct file *f)
 void __release_file (struct file *f)
 {
   Forbid ();
-  if (f->f_sync_flags & FSFF_WANTLOCK)
-    ix_wakeup ((u_int)& f->f_sync_flags);
-    
-  f->f_sync_flags &= ~(FSFF_WANTLOCK|FSFF_LOCKED);
+  if (--f->f_lock_cnt <= 0)
+    {
+      if (f->f_lock_cnt < 0)
+	{
+	  KPRINTF (("__release_file: f_lock_cnt underflow\n"));
+	}
+
+      if (f->f_sync_flags & FSFF_WANTLOCK)
+        ix_wakeup ((u_int)& f->f_sync_flags);
+
+      f->f_sync_flags &= ~(FSFF_WANTLOCK|FSFF_LOCKED);
+      f->f_ownerproc = NULL;
+    }
   Permit ();
 }

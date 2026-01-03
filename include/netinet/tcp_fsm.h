@@ -22,6 +22,9 @@
  * Per RFC793, September, 1981.
  */
 
+#ifndef _NETINET_TCP_FSM_H_
+#define _NETINET_TCP_FSM_H_
+
 #define TCP_NSTATES     11
 
 #define TCPS_CLOSED             0       /* closed */
@@ -67,3 +70,5 @@ char *tcpstates[] = {
 	"LAST_ACK",     "FIN_WAIT_2",   "TIME_WAIT",
 };
 #endif
+
+#endif /* _NETINET_TCP_FSM_H_ */

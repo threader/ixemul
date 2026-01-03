@@ -33,16 +33,22 @@
  *      @(#)errno.h     7.13 (Berkeley) 2/19/91
  */
 
-#ifndef _ERRNO_H
-#define _ERRNO_H
+#ifndef _ERRNO_H_
+#define _ERRNO_H_
+
+#include <sys/cdefs.h>
+
+__BEGIN_DECLS
 
 #ifndef _KERNEL
+extern int *__errno_location (void) __THROW __attribute__ ((__const__));
+
 #ifndef errno
-extern int errno;                       /* global error number */
-#else
-extern int *ixemul_errno;
+# define errno (*__errno_location ())
 #endif
 #endif
+
+__END_DECLS
 
 #define EPERM           1               /* Operation not permitted */
 #define ENOENT          2               /* No such file or directory */
@@ -153,6 +159,38 @@ extern int *ixemul_errno;
 
 #define EFTYPE          79              /* Inappropriate file type or format */
 #define EILSEQ		80		/* Invalid multibyte sequence */
+#define ENOMSG          81              /* No message of the desired type. */
+
+#define	EIDRM		82		/* Identifier removed */
+#define	EAUTH		83		/* Authentication error */
+#define	EOVERFLOW	84		/* Value too large to be stored in data type */
+#define	ENEEDAUTH	85		/* Need authenticator */
+
+/* From IEEE Std 1003.1-2001 */
+/* Base, Realtime, Threads or Thread Priority Scheduling option errors */
+#define ENOTSUP		86		/* Not supported */
+
+/* Realtime option errors */
+#define ECANCELED	87		/* Operation canceled */
+
+/* Realtime, XSI STREAMS option errors */
+#define EBADMSG		88		/* Bad or Corrupt message */
+
+/* XSI STREAMS option errors  */
+#define ENODATA		89		/* No message available */
+#define ENOSR		90		/* No STREAM resources */
+#define ENOSTR		91		/* Not a STREAM */
+#define ETIME		92		/* STREAM ioctl timeout */
+
+/* File system extended attribute errors */
+#define	ENOATTR		93		/* Attribute not found */
+
+/* Realtime, XSI STREAMS option errors */
+#define	EMULTIHOP	94		/* Multihop attempted */
+#define	ENOLINK		95		/* Link has been severed */
+#define	EPROTO		96		/* Protocol error */
+
+#define	ELAST		96		/* Must equal largest errno */
 
 #ifdef _KERNEL
 /* pseudo-errors returned inside kernel to modify return to process */
@@ -160,4 +198,4 @@ extern int *ixemul_errno;
 #define EJUSTRETURN     -2              /* don't modify regs, just return */
 #endif
 
-#endif /* _ERRNO_H */
+#endif /* _ERRNO_H_ */

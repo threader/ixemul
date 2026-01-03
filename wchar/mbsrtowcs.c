@@ -1,42 +1,36 @@
 #include <wchar.h>
-#include <stddef.h>
 
-size_t mbsrtowcs(wchar_t * __restrict p, const char ** __restrict sp, size_t n, mbstate_t * __restrict ps)
+size_t mbsrtowcs(wchar_t *dest, const char **src, size_t len, mbstate_t *ps)
 {
-	const char* s = *sp;
-	size_t r = 0;
+	size_t i;
+	const char *srcptr = *src;
 
-	if (p == NULL)
-		n = (size_t)-1;
+	if(!dest)
+		len = (size_t) -1;
 
-	while (r < n)
+	for(i = 0; i < len; ++i)
 	{
-		wchar_t c;
-		size_t t = mbrtowc(&c, s, (size_t)-1, NULL);
+		size_t n = mbrtowc(dest ? dest + i : 0, srcptr, len, ps);
 
-		if (t == (size_t)-1)
+		if(n == (size_t) -1)
 		{
-			r = t;
+			i = (size_t) -1;
 			break;
 		}
 
-
-		if (p)
-			*p++ = c;
-
-		if (c == 0)
-		{
-			if (p)
-				s = NULL;
+		if(!n)
 			break;
-		}
 
-		++r;
-		s += t;
+		srcptr += n;
 	}
 
-	*sp = s;
+	if (dest)
+	{
+		if (i != (size_t) -1 && dest[i] == L'\0')
+			*src = NULL; /* EOF */
+		else
+			*src = srcptr;
+	}
 
-	return r;
+	return i;
 }
-

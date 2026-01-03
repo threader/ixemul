@@ -1,3 +1,4 @@
+#if 0
 /*
  * Copyright (c) 1987 Regents of the University of California.
  * All rights reserved.
@@ -118,3 +119,4 @@ getopt(nargc, nargv, ostr)
 	}
 	return(optopt);                         /* dump back option letter */
 }
+#endif

@@ -49,9 +49,9 @@ static char rcsid[] = "$NetBSD: fread.c,v 1.6 1995/02/02 02:09:34 jtc Exp $";
 #include <stdio.h>
 #include <string.h>
 
-#define LARGEREADS	0
+#define LARGEREADS	1
 
-//#if LARGEREADS
+#if LARGEREADS
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,7 +69,7 @@ lflush(fp)
 	return (0);
 }
 
-//#endif
+#endif
 
 size_t
 fread(buf, size, count, fp)
@@ -169,18 +169,22 @@ fread(buf, size, count, fp)
 				/*
 				 * Now do the large read operation
 				 */
-				actual = (*fp->_read)(fp->_cookie, (char *)p, resid);
-				if (actual <= 0) {
-					if (actual == 0) {
-						fp->_flags |= __SEOF;
+				do {
+					actual = (*fp->_read)(fp->_cookie, (char *)p, resid);
+					if (actual <= 0) {
+						if (actual == 0) {
+							fp->_flags |= __SEOF;
+						}
+						else {
+							fp->_flags |= __SERR;
+						}
+						break;
 					}
 					else {
-						fp->_flags |= __SERR;
+						resid -= actual;
+						p += actual;
 					}
-				}
-				else {
-					resid -= actual;
-				}
+				} while (resid);
 
 				return ((total - resid) / size);
 			}

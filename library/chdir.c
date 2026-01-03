@@ -20,6 +20,7 @@
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
+#include <string.h>
 
 /* this one is for Mike B. Smith ;-) */
 
@@ -121,7 +122,7 @@ int chdir (char *path)
 
   newlock = __lock (path, ACCESS_READ);
 
-  if (newlock == NULL && IoErr() == 6262)
+  if (newlock == 0 && IoErr() == 6262)
     {
       u.u_is_root = 1;
       SetCurrentDirName("/");

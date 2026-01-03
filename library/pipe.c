@@ -2,6 +2,7 @@
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
  *  Portions Copyright (C) 1994 Rafael W. Luebbert
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -17,9 +18,15 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: pipe.c,v 1.1.1.1 2005/03/15 15:57:08 laire Exp $
+ *  $Id: pipe.c,v 1.3 2020/04/05 16:45:56 piru Exp $
  *
  *  $Log: pipe.c,v $
+ *  Revision 1.3  2020/04/05 16:45:56  piru
+ *  (C) updates
+ *
+ *  Revision 1.2  2020/04/05 06:29:21  piru
+ *  fixed inconsistent and/or random st_ino. this would make grep randomly think the output was /dev/null and omit output.
+ *
  *  Revision 1.1.1.1  2005/03/15 15:57:08  laire
  *  a new beginning
  *
@@ -82,6 +89,8 @@ pipe (int pv[2])
 	  if (! falloc (&f2, pv+1))
 	    {
 	      f1->f_ss = ss;
+              bzero(&f1->f_stb, sizeof(f1->f_stb));
+              f1->f_stb.st_ino = INO_PIPE;
 	      f1->f_stb.st_mode = 0666 | S_IFCHR;
 	      f1->f_stb.st_size = UNIX_SOCKET_SIZE;
 	      f1->f_stb.st_blksize = 512;
@@ -94,6 +103,8 @@ pipe (int pv[2])
 	      f1->f_select = unp_select;
 
 	      f2->f_ss = ss;
+              bzero(&f2->f_stb, sizeof(f2->f_stb));
+              f1->f_stb.st_ino = INO_PIPE;
 	      f2->f_stb.st_mode = 0666 | S_IFCHR;
 	      f2->f_stb.st_size = UNIX_SOCKET_SIZE;
 	      f2->f_stb.st_blksize = 512;

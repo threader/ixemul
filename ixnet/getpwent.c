@@ -16,9 +16,12 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: getpwent.c,v 1.2 2006/04/04 21:58:38 piru Exp $
+ *  $Id: getpwent.c,v 1.3 2020/03/29 23:46:50 piru Exp $
  *
  *  $Log: getpwent.c,v $
+ *  Revision 1.3  2020/03/29 23:46:50  piru
+ *  Switched to per task errno and h_errno.
+ *
  *  Revision 1.2  2006/04/04 21:58:38  piru
  *  2006-04-05  Harry Sintonen <sintonen@iki.fi>
  *  	* Fixed pw_class to be "default" instead of NULL. NULL value made
@@ -54,9 +57,6 @@
 /* prototypes */
 static struct passwd *__TCP2InetPwd(struct TCP_passwd *pwd);
 static struct passwd *__AS225InetPwd(struct AS225_passwd *pwd);
-
-#undef errno
-int errno;
 
 struct passwd *
 getpwent(void)
@@ -216,5 +216,3 @@ static struct passwd *__AS225InetPwd(struct AS225_passwd *pwd)
     u.u_passwd.pw_expire = (time_t)-1;
     return &u.u_passwd;
 }
-
-#define errno (* u.u_errno)

@@ -33,15 +33,18 @@
  *	@(#)stat.h	7.11 (Berkeley) 3/3/91
  */
 
-#ifndef _SYS_STAT_H
-#define _SYS_STAT_H
+#ifndef _SYS_STAT_H_
+#define _SYS_STAT_H_
 
+#ifdef _LARGEFILE64_SOURCE
+#include <stdint.h>
+#endif
 #include <sys/types.h>
 #include <sys/time.h>
 
 /* ixemul needs 2 bytes alignment for compatibility, libnix doesn't. */
 #ifdef __ixemul__
-//#pragma pack(2)
+#pragma pack(2)
 #endif
 #if later
 struct stat
@@ -87,8 +90,33 @@ struct	stat
 	long	st_spare4[2];
 };
 #endif
+
+#ifdef _LARGEFILE64_SOURCE
+struct  stat64
+{
+	dev_t   st_dev;
+	ino_t   st_ino;
+	unsigned short st_mode;
+	short   st_nlink;
+	uid_t   st_uid;
+	gid_t   st_gid;
+	dev_t   st_rdev;
+	int32_t st_size32;
+	time_t  st_atime;
+	int     st_spare1;
+	time_t  st_mtime;
+	int     st_spare2;
+	time_t  st_ctime;
+	int     st_spare3;
+	long    st_blksize;
+	int32_t st_blocks32;
+	long    st_spare4[2];
+	off64_t st_size;
+	int64_t st_blocks;
+};
+#endif
 #ifdef __ixemul__
-//#pragma pack()
+#pragma pack()
 #endif
 
 #ifdef __amigaos__
@@ -166,6 +194,14 @@ int	stat __P((const char *, struct stat *));
 int	fchmod __P((int, mode_t));
 int	lstat __P((const char *, struct stat *));
 #endif /* not POSIX */
+
+#ifdef _LARGEFILE64_SOURCE
+int	fstat64 __P((int, struct stat64 *));
+int	stat64 __P((const char *, struct stat64 *));
+#ifndef _POSIX_SOURCE
+int	lstat64 __P((const char *, struct stat64 *));
+#endif /* not POSIX */
+#endif
 __END_DECLS
 
-#endif /* _SYS_STAT_H */
+#endif /* _SYS_STAT_H_ */

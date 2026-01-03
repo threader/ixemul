@@ -38,8 +38,8 @@
  *      @(#)pmap.h      7.6 (Berkeley) 5/10/91
  */
 
-#ifndef _PMAP_MACHINE_
-#define _PMAP_MACHINE_
+#ifndef _MACHINE_PMAP_H_
+#define _MACHINE_PMAP_H_
 
 #define HP_PAGE_SIZE    NBPG
 #define HP_SEG_SIZE     NBSEG
@@ -102,6 +102,6 @@ pv_entry_t      pv_table;               /* array of entries, one per page */
 
 extern  struct pte *Sysmap;
 extern  char *vmmap;                    /* map for mem, dumps, etc. */
-#endif  _KERNEL
+#endif /* _KERNEL */
 
-#endif  _PMAP_MACHINE_
+#endif /* _MACHINE_PMAP_H_ */

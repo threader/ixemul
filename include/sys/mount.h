@@ -33,6 +33,13 @@
  *      @(#)mount.h     7.22 (Berkeley) 6/3/91
  */
 
+#ifndef _SYS_MOUNT_H_
+#define _SYS_MOUNT_H_
+
+#ifdef _LARGEFILE64_SOURCE
+#include <stdint.h>
+#endif
+
 typedef struct { int32_t val[2]; } fsid_t;      /* file system id type */
 
 /*
@@ -68,6 +75,24 @@ struct statfs {
 	char    f_mntonname[MNAMELEN];  /* directory on which mounted */
 	char    f_mntfromname[MNAMELEN];/* mounted filesystem */
 };
+
+#ifdef _LARGEFILE64_SOURCE
+struct statfs64 {
+	uint32_t f_type;                /* type of filesystem (see below) */
+	uint32_t f_flags;               /* copy of mount flags */
+	uint32_t f_fsize;               /* fundamental file system block size */
+	int32_t  f_bsize;               /* optimal transfer block size */
+	uint64_t f_blocks;              /* total data blocks in file system */
+	uint64_t f_bfree;               /* free blocks in fs */
+	uint64_t f_bavail;              /* free blocks avail to non-superuser */
+	uint64_t f_files;               /* total file nodes in file system */
+	uint64_t f_ffree;               /* free file nodes in fs */
+	fsid_t   f_fsid;                /* file system id */
+	int32_t  f_spare[3];            /* spare for later */
+	char     f_mntonname[MNAMELEN];  /* directory on which mounted */
+	char     f_mntfromname[MNAMELEN];/* mounted filesystem */
+};
+#endif
 
 /*
  * File system types.
@@ -287,6 +312,15 @@ int     getmntinfo __P((struct statfs **, int));
 int     mount __P((int, const char *, int, void *));
 int     statfs __P((const char *, struct statfs *));
 int     unmount __P((const char *, int));
+
+#ifdef _LARGEFILE64_SOURCE
+int     fstatfs64 __P((int, struct statfs64 *));
+int     getfsstat64 __P((struct statfs64 *, long, int));
+int     getmntinfo64 __P((struct statfs64 **, int));
+int     statfs64 __P((const char *, struct statfs64 *));
+#endif
 __END_DECLS
 
 #endif /* _KERNEL */
+
+#endif /* !_SYS_MOUNT_H_ */

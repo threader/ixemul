@@ -38,3 +38,7 @@ void vfork_setup_child(void)
      code.  */
   __init_stk_limit(&__stk_limit, __stk_argbytes);
 }
+
+/* It's named ix_vfork_setup_child() in ix.h */
+void ix_vfork_setup_child(void) __attribute__ ((weak, alias ("vfork_setup_child")));
+

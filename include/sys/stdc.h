@@ -20,6 +20,9 @@
  *      @(#)stdc.h      7.3 (Berkeley) 6/28/90
  */
 
+#ifndef _SYS_STDC_H_
+#define _SYS_STDC_H_
+
 /*
  * This file is designed to ease the porting from standard C to ANSI C.
  * It will eventually go away.
@@ -38,3 +41,5 @@
 #define PROTOTYPE(p)    ()
 #define STRING(x)       "x"
 #endif
+
+#endif /* _SYS_STDC_H_ */

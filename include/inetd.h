@@ -1,6 +1,6 @@
-#ifndef INETD_H
-#define INETD_H \
-	"$Id: inetd.h,v 1.1.1.1 2005/03/15 15:57:11 laire Exp $"
+#ifndef _INETD_H_
+#define _INETD_H_ \
+	"$Id: inetd.h,v 1.3 2021/01/30 20:33:30 piru Exp $"
 /*
  *      Internet daemon interface definitions
  *
@@ -9,19 +9,21 @@
  *                       All rights reserved.
  */
 
-/* 
+#pragma pack(2)
+
+/*
  * The DaemonPort structure and its associated memory
- * must be allocated with AllocVec call 
+ * must be allocated with AllocVec call
  */
 struct DaemonPort {
   struct MsgPort dp_Port;
-  void         (*dp_ExitCode)();
+  void         (*dp_ExitCode)(void);
 };
 
 #define DAEMONPORTNAME "inetd.ipc"
 
 /*
- * A message associated with each launched process 
+ * A message associated with each launched process
  */
 struct DaemonMessage {
   struct Message dm_Msg;        /* Message name is FreeVec()'ed by inetd */
@@ -41,9 +43,11 @@ struct DaemonMessage {
 #define DMTYPE_RAW       SOCK_RAW       /* raw-protocol interface */
 #define DMTYPE_RDM       SOCK_RDM       /* reliably-delivered message */
 #define DMTYPE_SEQPACKET SOCK_SEQPACKET /* sequenced packet stream */
- 
+
 /* Return values from the startup code */
 #define DERR_LIB    0xA0
 #define DERR_OBTAIN 0xA1
 
-#endif /* INETD_H */
+#pragma pack()
+
+#endif /* _INETD_H_ */

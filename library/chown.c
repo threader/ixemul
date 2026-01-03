@@ -3,6 +3,7 @@
  *  Copyright (C) 1991, 1992  Markus M. Wild
  *  Portions Copyright (C) 1994 Rafael W. Luebbert
  *  Portions Copyright (C) 1996 Jeff Shepherd
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -91,7 +92,7 @@ chown(const char *name, uid_t uid, gid_t gid)
   usetup;
   int omask;
   char *buf = alloca(strlen(name) + 4);
-  LONG err;
+  LONG err = 0;
 
   if (syscall (SYS_lstat, name, &stb) == -1) return -1;
   if (stb.st_mode & 0600)
@@ -111,8 +112,28 @@ chown(const char *name, uid_t uid, gid_t gid)
   if (!result)
     {
       err = IoErr();
-      if (err == ERROR_OBJECT_NOT_FOUND)
-        {
+      if (err == ERROR_IS_SOFT_LINK)
+	{
+	  char *pathpos = PathPart(buf);
+	  if (pathpos != buf) /* There must be a dir component */
+	    {
+	      BPTR dirlock;
+	      char oldch = *pathpos;
+	      *pathpos = '\0';
+	      dirlock = Lock(buf, ACCESS_READ);
+	      if (dirlock)
+		{
+		  dirlock = CurrentDir(dirlock);
+		  *pathpos = oldch;
+		  result = SetOwner(FilePart(buf), user);
+		  if (!result)
+		    err = IoErr();
+		  UnLock(CurrentDir(dirlock));
+		}
+	    }
+	}
+      else if (err == ERROR_OBJECT_NOT_FOUND)
+	{
 	  buf = check_root(buf);
 	  if (buf && *buf)
 	    {

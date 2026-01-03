@@ -39,6 +39,8 @@ u_int sleep(u_int seconds)
 	struct itimerval itv, oitv;
 	struct sigvec vec, ovec;
 	long omask;
+	int *olderrnoptr;
+	int localerrno;
 
 	itp = &itv;
 	if (!seconds)
@@ -69,10 +71,19 @@ u_int sleep(u_int seconds)
 	omask = syscall (SYS_sigblock, sigmask(SIGALRM));
 	u.u_ringring = 0;
 	(void) syscall (SYS_setitimer, ITIMER_REAL, itp, (struct itimerval *)0);
+	/* Avoid trashing the errno with EINTR (sigpause does it). */
+	olderrnoptr = u.u_errno;
+	u.u_errno = &localerrno;
+	localerrno = EINTR;
 	while (!u.u_ringring)
 		syscall (SYS_sigpause, omask & ~sigmask(SIGALRM));
+	u.u_errno = olderrnoptr;
+	/* If something unexpected happened update errno. */
+	if (localerrno != EINTR)
+		errno = localerrno;
 	(void) syscall (SYS_sigvec, SIGALRM, &ovec, (struct sigvec *)0);
 	(void) syscall (SYS_sigsetmask, omask);
 	(void) syscall (SYS_setitimer, ITIMER_REAL, &oitv, (struct itimerval *)0);
+#warning "FIXME: Should return remaining time if signal aborted the call"
 	return 0;
 }

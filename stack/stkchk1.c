@@ -6,42 +6,33 @@
  * Puts r0 back into lr before returning.
  */
 
-asm("
-	.section \".text\"
-	.align  2
-	.globl  __stkchk1
-	.type   __stkchk1,@function
-
-__stkchk1:
-"
+asm("\n"
+"	.section \".text\"\n"
+"	.align  2\n"
+"	.globl  __stkchk1\n"
+"	.type   __stkchk1,@function\n"
+"\n"
+"__stkchk1:\n"
 #if defined(LBASEREL)
-"
-	addis   12,13,__stk_limit@drelha
-	mflr    11
-	lwz     12,__stk_limit@drell(12)
-"
+"	addis   12,13,__stk_limit@drelha\n"
+"	mflr    11\n"
+"	lwz     12,__stk_limit@drell(12)\n"
 #elif defined(BASEREL)
-"
-	mflr    11
-	lwz     12,__stk_limit@sdarel(13)
-"
+"	mflr    11\n"
+"	lwz     12,__stk_limit@sdarel(13)\n"
 #else
-"
-	lis     12,__stk_limit@ha
-	mflr    11
-	lwz     12,__stk_limit@l(12)
-"
+"	lis     12,__stk_limit@ha\n"
+"	mflr    11\n"
+"	lwz     12,__stk_limit@l(12)\n"
 #endif
-"
-	mtctr   11
-	cmp     0,12,1
-	mtlr    0
-	bltctr+
-	b       __stkovf
-__end_stkchk1:
-	.size   __stkchk1,__end_stkchk1-__stkchk1
-
-");
+"	mtctr   11\n"
+"	cmp     0,12,1\n"
+"	mtlr    0\n"
+"	bltctr+\n"
+"	b       __stkovf\n"
+"__end_stkchk1:\n"
+"	.size   __stkchk1,__end_stkchk1-__stkchk1\n"
+);
 
 #endif
 

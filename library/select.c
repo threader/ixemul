@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -40,6 +41,8 @@
 
 #include "select.h"
 
+int select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
+
 #define __time_req (u.u_time_req)
 #define __tport    (u.u_sync_mp)
 
@@ -53,35 +56,32 @@ static void handle_select_port(void)
       prw->sp_Pkt.dp_Port = 0;
 }
 
-static void inline setcopy(int nfd, u_int *ifd, u_int *ofd)
+static void inline setcopy(int nfd, const uint32_t *ifd, uint32_t *ofd)
 {
   /* this procedure is here, because it's "normal" that if you only
    * want to select on fd 0,1,2 eg. you only pass a long to select,
    * not a whole fd_set, so we can't simply copy over results in the
    * full size of an fd_set.. */
-  
+
   /* we have to copy that many longs... */
   nfd = (nfd+31) >> 5;
   while (nfd--) *ofd++ = *ifd++;
 }
 
 int
-ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeout, long *mask)
+ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, const struct timeval *timeout, long *mask)
 {
   usetup;
- 
   struct file *f;
-  struct user *pu = u_ptr;
-  APTR socketbase = u.u_ixnetbase;
-  if (u.u_parent_userdata)pu = u.u_parent_userdata;
-  int i, waitin, waitout, waitexc, dotout;
-  int result, ostat, sigio;
+  int i, dotout;
+  int result = 0, ostat, sigio;
   u_int wait_sigs;
   u_int origmask = mask ? *mask : 0;
   int skipped_wait;
   struct user *p = &u;
   u_long recv_wait_sigs = 0;
   u_long net_nfds;
+  fd_set w_ifd, w_ofd, w_efd;
 
   if (CURSIG (p))
     {
@@ -89,48 +89,69 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
       return -1;
     }
 
+  if (nfd > NOFILE) nfd = NOFILE;
+
+  /* check for invalid (closed) fds in sets
+   */
+
+  for (i = 0; i < nfd; i++)
+    {
+      if (((ifd && FD_ISSET(i, ifd)) ||
+           (ofd && FD_ISSET(i, ofd)) ||
+           (efd && FD_ISSET(i, efd))) && !p->u_ofile[i])
+        {
+          *(p->u_errno) = EBADF;
+          return -1;
+        }
+    }
+
+  /* Create local copies of sets in order to obey the rule of not
+   * modifying the sets on error (-1) return.
+   */
+
+  FD_ZERO(&w_ifd);
+  FD_ZERO(&w_ofd);
+  FD_ZERO(&w_efd);
+  if (ifd) setcopy(nfd, (uint32_t *)ifd, (uint32_t *)&w_ifd);
+  if (ofd) setcopy(nfd, (uint32_t *)ofd, (uint32_t *)&w_ofd);
+  if (efd) setcopy(nfd, (uint32_t *)efd, (uint32_t *)&w_efd);
+
+#warning "hell, we support network! this needs to be verified"
   /* as long as I don't support anything similar to a network, I surely
-   * won't get any exceptional conditions, so *efd is mapped into 
+   * won't get any exceptional conditions, so *efd is mapped into
    * *ifd, if it's set. */
-   
+
   /* first check, that all included descriptors are valid and support
    * the requested operation. If the user included a request to wait
    * for a descriptor to be ready to read, while the descriptor was only
    * opened for writing, the requested bit is immediately cleared
    */
-  waitin = waitout = waitexc = 0;
-  if (nfd > NOFILE) nfd = NOFILE;
 
   for (i = 0; i < nfd; i++)
     {
-      if (ifd && FD_ISSET(i, ifd) && (f = pu->u_ofile[i]))
+      f = p->u_ofile[i];
+      if (ifd && FD_ISSET(i, &w_ifd))
 	{
 	  if (!f->f_read || !f->f_select)
-	    FD_CLR(i, ifd);
-	  else
-	    ++waitin;
+	    FD_CLR(i, &w_ifd);
 	}
-      if (ofd && FD_ISSET(i, ofd) && (f = pu->u_ofile[i]))
+      if (ofd && FD_ISSET(i, &w_ofd))
 	{
 	  if (!f->f_write || !f->f_select)
-	    FD_CLR(i, ofd);
-	  else
-	    ++waitout;
+	    FD_CLR(i, &w_ofd);
 	}
 
-      if (efd && FD_ISSET(i, efd) && (f = pu->u_ofile[i]))
+      if (efd && FD_ISSET(i, &w_efd))
 	{
-	  /* question: can an exceptional condition also occur on a 
+	  /* question: can an exceptional condition also occur on a
 	   * write-only fd?? */
 #if 0
 /* This code is completely broken, setting an exception when there's data ready.
    Whoever wrote this needs serious bitchslapping :) -bigfoot */
 	  if (!f->f_read || !f->f_select)
-	    FD_CLR(i, efd);
-	  else
-	    ++waitexc;
+	    FD_CLR(i, &w_efd);
 #else
-	  FD_CLR(i, efd);
+	  FD_CLR(i, &w_efd);
 #endif
 	}
     }
@@ -152,7 +173,7 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
       FD_ZERO(&readyin);
       FD_ZERO(&readyout);
       FD_ZERO(&readyexc);
-      
+
       if (u.u_ixnetbase)
 	{
 	  FD_ZERO(&netin);
@@ -166,7 +187,7 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
       /* have to always wait for the `traditional' ^C and the library internal
        * sleep_sig as well */
       wait_sigs = SIGBREAKF_CTRL_C | (1 << p->u_sleep_sig) | origmask;
-      
+
       handle_select_port();
 
       if (skipped_wait)
@@ -178,41 +199,64 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
 	      __time_req->tr_time.tv_sec = timeout->tv_sec;
 	      __time_req->tr_time.tv_usec = timeout->tv_usec;
 	      __time_req->tr_node.io_Command = TR_ADDREQUEST;
-	      SendIO((struct IORequest *)__time_req);
 	      /* clear the bit, it's used for sync packets too, and might be set */
 	      SetSignal (0, 1 << __tport->mp_SigBit);
+	      SendIO((struct IORequest *)__time_req);
 	      wait_sigs |= 1 << __tport->mp_SigBit;
 	    }
 
 	  /* have all watched files get prepared for selecting */
 	  for (i = 0; i < nfd; i++)
 	    {
-	      if (ifd && FD_ISSET (i, ifd) && (f = pu->u_ofile[i]))
+	      f = p->u_ofile[i];
+	      if (ifd && FD_ISSET (i, &w_ifd))
 		wait_sigs |= f->f_select (f, SELCMD_PREPARE, SELMODE_IN, &netin, &net_nfds);
-	      if (ofd && FD_ISSET (i, ofd) && (f = pu->u_ofile[i]))
+	      if (ofd && FD_ISSET (i, &w_ofd))
 		wait_sigs |= f->f_select (f, SELCMD_PREPARE, SELMODE_OUT, &netout, &net_nfds);
-	      if (efd && FD_ISSET (i, efd) && (f = pu->u_ofile[i]))
+	      if (efd && FD_ISSET (i, &w_efd))
 		wait_sigs |= f->f_select (f, SELCMD_PREPARE, SELMODE_EXC, &netexc, &net_nfds);
 	    }
 	  if (!(u.p_sigignore & sigmask (SIGIO)))
 	    {
-	      struct file **f = pu->u_ofile;
+	      struct file **f = u.u_ofile;
 
-	      for (i = 0; i < pu->u_lastfile; i++)
-		if (f[i] && (f[i]->f_flags & FASYNC) && !(ifd && FD_ISSET(i, ifd)))
+	      for (i = 0; i < u.u_lastfile; i++)
+		if (f[i] && (f[i]->f_flags & FASYNC) && !(ifd && FD_ISSET(i, &w_ifd)))
 		  wait_sigs |= f[i]->f_select (f[i], SELCMD_PREPARE, SELMODE_IN, &netin, &net_nfds);
 	    }
 
 	  /* now wait for all legally possible signals, this includes BSD
 	   * signals (but want at least one signal set!) */
 	  if (u.u_ixnetbase)
-	    recv_wait_sigs = netcall2(NET_waitselect, wait_sigs,
+	    recv_wait_sigs = netcall(NET_waitselect, wait_sigs,
 			 &netin, &netout, &netexc, net_nfds);
 	  else
 	    while (!(recv_wait_sigs = Wait (wait_sigs))) ;
 
 	  if (mask)
 	    *mask = recv_wait_sigs & origmask;
+
+#if USE_BPF
+	  /* have all watched files clean up */
+	  for (i = 0; i < nfd; i++)
+	    {
+	      f = p->u_ofile[i];
+	      if (ifd && FD_ISSET (i, &w_ifd))
+		f->f_select (f, SELCMD_CLEANUP, SELMODE_IN, &netin, &net_nfds);
+	      if (ofd && FD_ISSET (i, &w_ofd))
+		f->f_select (f, SELCMD_CLEANUP, SELMODE_OUT, &netout, &net_nfds);
+	      if (efd && FD_ISSET (i, &w_efd))
+		f->f_select (f, SELCMD_CLEANUP, SELMODE_EXC, &netexc, &net_nfds);
+	    }
+	  if (!(u.p_sigignore & sigmask (SIGIO)))
+	    {
+	      struct file **f = u.u_ofile;
+
+	      for (i = 0; i < u.u_lastfile; i++)
+		if (f[i] && (f[i]->f_flags & FASYNC) && !(ifd && FD_ISSET(i, &w_ifd)))
+		  f[i]->f_select (f[i], SELCMD_CLEANUP, SELMODE_IN, &netin, &net_nfds);
+	    }
+#endif
 
 	  if (dotout)
 	    {
@@ -238,19 +282,20 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
       /* collect information from the file descriptors */
       for (i = 0; i < nfd; i++)
 	{
-	  if (ifd && FD_ISSET (i, ifd) && (f = pu->u_ofile[i])
+	  f = p->u_ofile[i];
+	  if (ifd && FD_ISSET (i, &w_ifd)
 	      && f->f_select (f, cmd, SELMODE_IN, &netin, NULL))
 	    {
 	      FD_SET (i, &readyin);
 	      ++ readydesc;
 	    }
-	  if (ofd && FD_ISSET (i, ofd) && (f = pu->u_ofile[i])
+	  if (ofd && FD_ISSET (i, &w_ofd)
 	      && f->f_select (f, cmd, SELMODE_OUT, &netout, NULL))
 	    {
 	      FD_SET (i, &readyout);
 	      ++ readydesc;
 	    }
-	  if (efd && FD_ISSET (i, efd) && (f = pu->u_ofile[i])
+	  if (efd && FD_ISSET (i, &w_efd)
 	      && f->f_select (f, cmd, SELMODE_EXC, &netexc, NULL))
 	    {
 	      FD_SET (i, &readyexc);
@@ -258,7 +303,7 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
 	    }
 	}
 
-      /* we have a timeout condition, if readydesc == 0, dotout == 1 and 
+      /* we have a timeout condition, if readydesc == 0, dotout == 1 and
        * end_time < current time */
       if (!readydesc && dotout)
 	tout = recv_wait_sigs & (1 << __tport->mp_SigBit);
@@ -269,16 +314,20 @@ ix_select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeou
 	  struct file **f = u.u_ofile;
 
 	  for (i = 0; i < u.u_lastfile; i++)
-	    if (f[i] && (f[i]->f_flags & FASYNC) && !(ifd && FD_ISSET(i, ifd)))
+	    if (f[i] && (f[i]->f_flags & FASYNC) && !(ifd && FD_ISSET(i, &w_ifd)))
 	      if (f[i]->f_select (f[i], cmd, SELMODE_IN, &netin, NULL))
 		sigio = 1;
 	}
 
       if (readydesc || tout || (timeout && !timerisset(timeout)))
 	{
-	  if (ifd) setcopy(nfd, (u_int *)&readyin,  (u_int *)ifd);
-	  if (ofd) setcopy(nfd, (u_int *)&readyout, (u_int *)ofd);
-	  if (efd) setcopy(nfd, (u_int *)&readyexc, (u_int *)efd);
+	  /* Only update result sets if there were no errors */
+	  if (recv_wait_sigs != (u_long)-1)
+	    {
+	      if (ifd) setcopy(nfd, (uint32_t *)&readyin,  (uint32_t *)ifd);
+	      if (ofd) setcopy(nfd, (uint32_t *)&readyout, (uint32_t *)ofd);
+	      if (efd) setcopy(nfd, (uint32_t *)&readyexc, (uint32_t *)efd);
+	    }
 	  result = readydesc; /* ok for tout, since then readydesc is already 0 */
 	  break;
 	}
@@ -314,4 +363,199 @@ int
 select(int nfd, fd_set *ifd, fd_set *ofd, fd_set *efd, struct timeval *timeout)
 {
   return ix_select(nfd, ifd, ofd, efd, timeout, NULL);
+}
+
+int
+pselect(int nfds, fd_set *readfds, fd_set *writefds,
+        fd_set *exceptfds, const struct timespec *timeout,
+        const sigset_t *sigmask)
+{
+  usetup;
+  struct user *p = &u;
+  struct timeval tv, *tvp = NULL;
+  sigset_t origmask;
+  int ostat;
+  int ready;
+
+  if (timeout)
+  {
+    if (timeout->tv_sec < 0 || timeout->tv_nsec < 0)
+    {
+      errno = EINVAL;
+      return -1;
+    }
+
+    /* Convert nanoseconds to microseconds. */
+    tv.tv_sec  = timeout->tv_sec + timeout->tv_nsec / 1000000000;
+    tv.tv_usec = (timeout->tv_nsec % 1000000000) / 1000;
+    tvp = &tv;
+  }
+
+  ostat = p->p_stat;
+  p->p_stat = SSLEEP;
+  p->p_wchan = (caddr_t) pselect;
+  p->p_wmesg = "pselect";
+
+  if (sigmask)
+    sigprocmask(SIG_SETMASK, sigmask, &origmask);
+
+  ready = ix_select(nfds, readfds, writefds, exceptfds, tvp, NULL);
+
+  if (sigmask)
+    sigprocmask(SIG_SETMASK, &origmask, NULL);
+
+  /* Clear the sleep_sig we got from ix_select calling setrun. */
+  SetSignal(1<<p->u_sleep_sig, 0);
+
+  p->p_wchan = 0;
+  p->p_wmesg = 0;
+  p->p_stat = ostat;
+
+  setrun(SysBase->ThisTask);
+
+  return ready;
+}
+
+#include <sys/poll.h>
+
+static
+int i_poll(struct pollfd *fds, nfds_t nfds, const struct timeval *timeout, long *mask)
+{
+  const struct timeval zerotimeout = {0, 0};
+  fd_set ifd, ofd, efd;
+  nfds_t i;
+  int maxfd, ready;
+  usetup;
+
+  if (fds == NULL)
+  {
+    errno = EFAULT;
+    return -1;
+  }
+  if (nfds > FD_SETSIZE)
+  {
+    errno = EINVAL;
+    return -1;
+  }
+
+  /* Convert to fd_sets.
+  */
+  FD_ZERO(&ifd); FD_ZERO(&ofd); FD_ZERO(&efd);
+  maxfd = -1;
+  for (i = 0; i < nfds; i++)
+  {
+    fds[i].revents = 0;
+    if (fds[i].fd >= 0)
+    {
+      if (fds[i].fd >= NOFILE || !u.u_ofile[fds[i].fd]) /* bad fd? */
+      {
+        fds[i].revents |= POLLNVAL;
+        /* We were given an invalid fd. It will appear as "ready" immediately
+           so force ix_select to poll the rest. */
+        timeout = &zerotimeout;
+        continue;
+      }
+      if (fds[i].fd > maxfd)
+        maxfd = fds[i].fd;
+      if (fds[i].events & (POLLIN|POLLRDNORM))
+        FD_SET(fds[i].fd, &ifd);
+      if (fds[i].events & (POLLOUT|POLLWRNORM))
+        FD_SET(fds[i].fd, &ofd);
+      if (fds[i].events & POLLPRI)
+        FD_SET(fds[i].fd, &efd);
+    }
+  }
+
+  if (maxfd == -1 && timeout == &zerotimeout)
+  {
+    /* All of the fds were invalid. Don't bother with ix_select. */
+    return nfds;
+  }
+
+  ready = ix_select(maxfd + 1, &ifd, &ofd, &efd, timeout, mask);
+  if (ready <= 0)
+    return ready;
+
+  /* Convert fd_sets back to results
+  */
+  ready = 0;
+  for (i = 0; i < nfds; i++)
+  {
+    if (fds[i].fd >= 0 && fds[i].revents == 0)
+    {
+      if (FD_ISSET(fds[i].fd, &ifd))
+        fds[i].revents |= fds[i].events & (POLLIN|POLLRDNORM);
+      if (FD_ISSET(fds[i].fd, &ofd))
+        fds[i].revents |= fds[i].events & (POLLOUT|POLLWRNORM);
+      if (FD_ISSET(fds[i].fd, &efd))
+        fds[i].revents |= POLLPRI;
+      // TODO: POLLERR? POLLHUP?
+    }
+    if (fds[i].revents)
+      ready++;
+  }
+
+  return ready;
+}
+
+int poll(struct pollfd *fds, nfds_t nfds, int timeout)
+{
+  struct timeval tv, *tvp = NULL;
+  if (timeout >= 0)
+  {
+    /* Convert milliseconds to microseconds. */
+    tv.tv_sec  = timeout / 1000;
+    tv.tv_usec = (timeout % 1000) * 1000;
+    tvp = &tv;
+  }
+  return i_poll(fds, nfds, tvp, NULL);
+}
+
+int ppoll(struct pollfd *fds, nfds_t nfds,
+          const struct timespec *timeout, const sigset_t *sigmask)
+{
+  usetup;
+  struct user *p = &u;
+  struct timeval tv, *tvp = NULL;
+  sigset_t origmask;
+  int ostat;
+  int ready;
+
+  if (timeout)
+  {
+    if (timeout->tv_sec < 0 || timeout->tv_nsec < 0)
+    {
+      errno = EINVAL;
+      return -1;
+    }
+
+    /* Convert nanoseconds to microseconds. */
+    tv.tv_sec  = timeout->tv_sec + timeout->tv_nsec / 1000000000;
+    tv.tv_usec = (timeout->tv_nsec % 1000000000) / 1000;
+    tvp = &tv;
+  }
+
+  ostat = p->p_stat;
+  p->p_stat = SSLEEP;
+  p->p_wchan = (caddr_t) ppoll;
+  p->p_wmesg = "ppoll";
+
+  if (sigmask)
+    sigprocmask(SIG_SETMASK, sigmask, &origmask);
+
+  ready = i_poll(fds, nfds, tvp, NULL);
+
+  if (sigmask)
+    sigprocmask(SIG_SETMASK, &origmask, NULL);
+
+  /* Clear the sleep_sig we got from ix_select calling setrun. */
+  SetSignal(1<<p->u_sleep_sig, 0);
+
+  p->p_wchan = 0;
+  p->p_wmesg = 0;
+  p->p_stat = ostat;
+
+  setrun(SysBase->ThisTask);
+
+  return ready;
 }

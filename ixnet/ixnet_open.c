@@ -16,9 +16,12 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: ixnet_open.c,v 1.2 2006/11/01 11:24:49 piru Exp $
+ *  $Id: ixnet_open.c,v 1.3 2018/07/07 16:10:25 piru Exp $
  *
  *  $Log: ixnet_open.c,v $
+ *  Revision 1.3  2018/07/07 16:10:25  piru
+ *  no multiline string please
+ *
  *  Revision 1.2  2006/11/01 11:24:49  piru
  *  2006-11-01  Harry Sintonen <sintonen@iki.fi>
  *  	* Fixed ixemul and ixnet library open to check for AllocSignal()
@@ -48,7 +51,7 @@
 #define _KERNEL
 #include "ixnet.h"
 #include "kprintf.h"
- 
+
 #include <amitcp/socketbasetags.h>
 #include <amitcp/usergroup.h>
 #include <exec/memory.h>
@@ -73,7 +76,6 @@ ixnet_open (struct ixnet_base *ixbase)
     ix_u = getuser(me); /* already initialized by ixemul.library */
 
     /* need this here instead of ixnet_init.c */
-	
     ixemulbase = ix_u->u_ixbase;
 #ifdef NATIVE_MORPHOS
     _ixbasearray = ixemulbase->basearray;
@@ -83,7 +85,9 @@ ixnet_open (struct ixnet_base *ixbase)
 	ixnetbase->ixnet_lib.lib_Revision != ixemulbase->ix_lib.lib_Revision)
       {
 	ix_panic(
-"ixnet.library has version %ld.%ld while ixemul.library has version %ld.%ld. Both libraries should have the same version, therefore ixnet.library won't be used.", ixnetbase->ixnet_lib.lib_Version, ixnetbase->ixnet_lib.lib_Revision,
+"ixnet.library has version %ld.%ld while ixemul.library has version %ld.%ld.\n"
+"Both libraries should have the same version, therefore ixnet.library\n"
+"won't be used.", ixnetbase->ixnet_lib.lib_Version, ixnetbase->ixnet_lib.lib_Revision,
 		 ixemulbase->ix_lib.lib_Version, ixemulbase->ix_lib.lib_Revision);
 	settings = ix_get_settings();
 	settings->network_type = IX_NETWORK_NONE;
@@ -97,7 +101,6 @@ ixnet_open (struct ixnet_base *ixbase)
     network_type = settings->network_type;
 
     if (p) {
-		
       p->u_networkprotocol = IX_NETWORK_NONE;
       switch (network_type) {
 	case IX_NETWORK_AUTO:

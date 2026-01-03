@@ -17,6 +17,9 @@
  *      @(#)if.h        7.3 (Berkeley) 6/27/88
  */
 
+#ifndef _NET_IF_H_
+#define _NET_IF_H_
+
 /*
  * Structures defining a network interface, providing a packet
  * transport mechanism (ala level 0 of the PUP protocols).
@@ -221,4 +224,6 @@ struct  ifqueue rawintrq;               /* raw packet input queue */
 struct  ifnet *ifnet;
 struct  ifaddr *ifa_ifwithaddr(), *ifa_ifwithnet();
 struct  ifaddr *ifa_ifwithdstaddr();
-#endif _KERNEL
+#endif /* _KERNEL */
+
+#endif /* _NET_IF_H_ */

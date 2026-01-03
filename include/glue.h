@@ -36,8 +36,8 @@
  *      @(#)glue.h      5.1 (Berkeley) 1/20/91
  */
 
-#ifndef _GLUE_H
-#define _GLUE_H
+#ifndef _GLUE_H_
+#define _GLUE_H_
 /*
  * The first few FILEs are statically allocated; others are dynamically
  * allocated and linked in via this glue structure.
@@ -49,4 +49,4 @@ struct glue {
 };
 #define __sglue (u.u_sglue)
 
-#endif /* _GLUE_H */
+#endif /* _GLUE_H_ */

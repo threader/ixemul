@@ -17,8 +17,8 @@
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#ifndef _PACKETS_H
-#define _PACKETS_H
+#ifndef _PACKETS_H_
+#define _PACKETS_H_
 
 #define PutPacket(port,pack) PutMsg((port), (struct Message *)(pack))
 
@@ -74,4 +74,4 @@
 
 #define LONG_ALIGN(ptr) ((void *)((((long)(ptr))+3)&~3))
 
-#endif /* _PACKETS_H */
+#endif /* _PACKETS_H_ */

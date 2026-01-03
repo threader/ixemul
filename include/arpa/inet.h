@@ -35,8 +35,8 @@
  *      @(#)inet.h      5.7 (Berkeley) 4/3/91
  */
 
-#ifndef _INET_H_
-#define _INET_H_
+#ifndef _ARPA_INET_H_
+#define _ARPA_INET_H_
 
 /* External definitions for functions in inet(3) */
 
@@ -52,4 +52,4 @@ unsigned long   inet_network __P((const char *));
 char            *inet_ntoa __P((struct in_addr));
 __END_DECLS
 
-#endif /* !_INET_H_ */
+#endif /* !_ARPA_INET_H_ */

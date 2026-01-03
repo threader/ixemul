@@ -21,6 +21,10 @@
  * Variables related to this implementation
  * of the internet control message protocol.
  */
+
+#ifndef _NETINET_ICMP_VAR_H_
+#define _NETINET_ICMP_VAR_H_
+
 struct  icmpstat {
 /* statistics related to icmp packets generated */
 	int     icps_error;             /* # of calls to icmp_error */
@@ -39,3 +43,5 @@ struct  icmpstat {
 #ifdef _KERNEL
 struct  icmpstat icmpstat;
 #endif
+
+#endif /* !_NETINET_ICMP_VAR_H_ */

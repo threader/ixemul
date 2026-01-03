@@ -20,68 +20,59 @@
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
+
+#include <stdlib.h>
+#include <unistd.h>
 #include <sys/mman.h>
 
 extern int read(), write();
-
-#define ALIGN
 
 caddr_t mmap (caddr_t addr, size_t len, int prot, int flags, int fd, off_t offset)
 {
   struct mmap_mem *m;
   usetup;
-  int pagesize = 0;
   
- #ifdef ALIGN
-  pagesize = getpagesize();
- #endif
   if (flags & MAP_FIXED)
     {
       errno = ENOMEM;
-      return (daddr_t)-1;
+      return MAP_FAILED;
     }
   if (!(flags & MAP_ANON) && (fd < 0 || fd >= NOFILE || !u.u_ofile[fd]))
     {
       errno = EBADF;
-      return (caddr_t)-1;
+      return MAP_FAILED;
     }
- 
   m = malloc(sizeof(struct mmap_mem));
   if (m == NULL)
     {
       errno = ENOMEM;
-      return (caddr_t)-1;
+      return MAP_FAILED;
     }
-  m->addr = malloc(len + pagesize);
+  m->addr = valloc(len);
   if (m->addr == NULL)
     {
       free(m);
       errno = ENOMEM;
-      return (caddr_t)-1;
+      return MAP_FAILED;
     }
   if (!(flags & MAP_ANON))
     {
-      off_t curoff = lseek(fd, 0, SEEK_CUR,0);
+      off64_t curoff = lseek64(fd, 0LL, SEEK_CUR);
 
-      lseek(fd, offset, SEEK_SET);
+      lseek64(fd, (off64_t) offset, SEEK_SET);
       read(fd, m->addr, len);
-      lseek(fd, curoff, SEEK_SET);
+      lseek64(fd, curoff, SEEK_SET);
     }
   m->length = len;
   m->prot = prot;
   m->fd = fd;
   m->flags = flags;
-  m->offset = offset;
+  m->offset = (off64_t) offset;
   m->next = u.u_mmap;
   u.u_mmap = m;
-#ifdef ALIGN
-  unsigned long addr2 = m->addr + pagesize;
-  return addr2 & ~(pagesize-1);
-#else
   return m->addr;
-#endif
 }
- 
+
 static struct mmap_mem *find_mmap(caddr_t addr)
 {
   usetup;
@@ -119,14 +110,14 @@ void mprotect(caddr_t addr, size_t len, int prot)
 void msync(caddr_t addr, int len)
 {
   struct mmap_mem *m = find_mmap(addr);
-  int cur_off;
+  off64_t cur_off;
   
   if (!m || (m->flags & MAP_ANON) || !(m->flags & MAP_SHARED) || !(m->prot & PROT_WRITE))
     return;
-  cur_off = lseek(m->fd, 0, SEEK_CUR);
-  lseek(m->fd, m->offset, SEEK_SET);
+  cur_off = lseek64(m->fd, 0L, SEEK_CUR);
+  lseek64(m->fd, m->offset, SEEK_SET);
   write(m->fd, m->addr, m->length);
-  lseek(m->fd, cur_off, SEEK_SET);
+  lseek64(m->fd, cur_off, SEEK_SET);
 }
 
 int munmap(caddr_t addr, size_t len)

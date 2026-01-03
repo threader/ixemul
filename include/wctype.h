@@ -1,16 +1,23 @@
-#ifndef _WCTYPE_H
-#define _WCTYPE_H
+#ifndef _WCTYPE_H_
+#define _WCTYPE_H_
 
+#ifndef _STDINT_H_
+#include <stdint.h>
+#endif
+
+#ifndef _WCHAR_H_
 #include <wchar.h>
+#endif
+
 #include <sys/cdefs.h>
 
 typedef int wctype_t;
 
 typedef int wctrans_t;
 
-#undef WEOF
+#ifndef WEOF
 #define WEOF	(-1)
-
+#endif /* WEOF */
 
 __BEGIN_DECLS
 
@@ -38,4 +45,4 @@ wctrans_t wctrans(const char *);
 
 __END_DECLS
 
-#endif
+#endif /* _WCTYPE_H_ */

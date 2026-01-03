@@ -59,9 +59,9 @@ __fselect (struct file *f, int select_cmd, int io_mode,
       if (io_mode != SELMODE_IN) return 0;
       SelLastError(f) = 0;
 
-      /* 10 seconds waittime */
+      /* 1 second waittime */
       if (!SELPKT_IN_USE(f))
-	SelSendPacket1(f, __selport, ACTION_WAIT_CHAR, 10 * 1000000);
+	SelSendPacket1(f, __selport, ACTION_WAIT_CHAR, 1 * 1000000);
       return 1 << __selport->mp_SigBit;
     }
   else if (select_cmd == SELCMD_CHECK)

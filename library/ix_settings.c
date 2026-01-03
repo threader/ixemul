@@ -1,7 +1,6 @@
 #define _KERNEL
 #include <ixemul.h>
-//#include "version.h"
-#include "ix_internals_backup.h"
+#include "version.h"
 
 long ix_get_gmt_offset(void)
 {
@@ -33,11 +32,10 @@ struct ix_settings *ix_get_default_settings(void)
   {
     IX_VERSION,
     IX_REVISION,
-    ix_translate_slash | ix_no_insert_disk_requester
-    | ix_allow_amiga_wildcard | ix_watch_availmem,
+    ix_translate_slash | ix_no_insert_disk_requester | ix_allow_amiga_wildcard,
     0,                  /* membuf_limit  */
     0,                  /* red_zone_size */
-    64,                 /* fs_buf_factor */
+    32,                 /* fs_buf_factor */
     IX_NETWORK_AMITCP   /* network_type */
   };
 
@@ -55,7 +53,7 @@ void ix_set_settings(struct ix_settings *settings)
   ix.ix_flags = settings->flags;
   if (settings->membuf_limit >= 0)
     ix.ix_membuf_limit = settings->membuf_limit;
-  if (settings->fs_buf_factor > 0)
+  if (settings->fs_buf_factor > 1)
     ix.ix_fs_buf_factor = settings->fs_buf_factor;
   if (settings->network_type >= 0 && settings->network_type < IX_NETWORK_END_OF_ENUM)
     ix.ix_network_type = settings->network_type;
@@ -109,6 +107,9 @@ long ix_get_long(unsigned long id, unsigned long extra)
       
     case IXID_EXPAND_CMD_LINE:
       return u.u_expand_cmd_line;
+
+    case IXID_EXTRA_FLAGS:
+      return (long) u.u_eflags;
   }
   return -1;
 }
@@ -133,6 +134,11 @@ long ix_set_long(unsigned long id, long value)
     case IXID_EXPAND_CMD_LINE:
       result = (long)u.u_expand_cmd_line;
       u.u_expand_cmd_line = value;
+      break;
+
+    case IXID_EXTRA_FLAGS:
+      result = (long)u.u_eflags;
+      u.u_eflags = (uint32_t) value;
       break;
   }
   return result;

@@ -39,7 +39,12 @@ getrlimit(int resource, struct rlimit *rlp)
   struct Task *me = SysBase->ThisTask;
   struct user *u_ptr = getuser(me);
 
-  if (resource < RLIMIT_CPU || resource > RLIMIT_RSS || !rlp)
+  if (!rlp)
+    {
+      errno = EFAULT;
+      return -1;
+    }
+  if (resource < RLIMIT_CPU || resource >= RLIM_NLIMITS)
     {
       errno = EINVAL;
       KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
@@ -53,10 +58,28 @@ getrlimit(int resource, struct rlimit *rlp)
       case RLIMIT_CORE:
       case RLIMIT_RSS:
       case RLIMIT_DATA:
+      case RLIMIT_MEMLOCK:
+      case RLIMIT_NPROC:
 	rlp->rlim_cur = rlp->rlim_max = RLIM_INFINITY;
 	break;
       case RLIMIT_STACK:
+#ifdef NATIVE_MORPHOS
+        {
+	  ULONG size;
+	  if (NewGetTaskAttrsA(me, &size, sizeof(size), TASKINFOTYPE_STACKSIZE, NULL))
+	    rlp->rlim_cur = rlp->rlim_max = size;
+	  else
+	    {
+	      errno = EINVAL;
+	      return -1;
+	    }
+	}
+#else
 	rlp->rlim_cur = rlp->rlim_max = me->tc_SPUpper - me->tc_SPLower;
+#endif
+	break;
+      case RLIMIT_OFILE:
+	rlp->rlim_cur = rlp->rlim_max = NOFILE;
 	break;
     }
 

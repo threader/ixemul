@@ -17,8 +17,8 @@
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#ifndef _SYS_FILE_H
-#define _SYS_FILE_H
+#ifndef _SYS_FILE_H_
+#define _SYS_FILE_H_
 
 #include <sys/types.h>
 #include <sys/fcntl.h>
@@ -27,6 +27,12 @@
 #ifdef _INTERNAL_FILE
 #include <sys/stat.h>
 #include <libraries/dosextens.h>
+
+struct ix_flockkey
+{
+  long  handler;
+  ino_t ino;
+};
 
 /* this is the incore representation of a DTYPE_MEM file */
 struct mem_file {
@@ -56,7 +62,7 @@ struct tty_glue {
  * Unix, it will also hold its name */
 
 struct file {
-  char *f_name;      /* the name as used with open() */
+  char *f_name;      /* the basename of the name used with open() */
   int f_stb_dirty,   /* gets == 1, if changes have been made to 'stb' */
       f_type,        /* can be a file or some amiga..devices */
       f_flags,       /* see fcntl.h */
@@ -98,8 +104,17 @@ struct file {
   struct StandardPacket f_sp; /* all IO is done thru the Packet-Interface,
 			       * not the higher-level DOS-functions */
   struct StandardPacket f_select_sp; /* for the select() function */
-  struct stat f_stb;    /* file-params at open-time, or after changes to fd */
+#ifdef _LARGEFILE64_SOURCE
+  struct stat64 f_stb;  /* file-params at open-time, or after changes to fd */
+#else
+  struct stat f_stb;    /* NOTE: ixemul itself is built with _LARGEFILE64_SOURCE */
+#endif
+  struct timeval /*f_atime, */ f_mtime; /* Only valid if FSDF_SETTIME */
   int   f_sync_flags;   /* for process synchronization */
+  BPTR  f_parentlock;   /* parentlock of the f_name */
+  int   f_lock_cnt;
+  void *f_ownerproc;
+  struct ix_flockkey f_flockkey;
 };
 
 
@@ -117,7 +132,11 @@ struct file {
 				/* this is only needed if we truncate the file
 				   without writing anything to it.
 				   Example: echo -n >foo */
+#define FSDB_SETTIME    (3)
+#define FSDF_SETTIME    (1<<3)  /* means utime()/utimes() was used on the file */
 
+#define FSDB_DEBUG      (4)
+#define FSDF_DEBUG      (1<<4)  /* SO_DEBUG on AF_LOCAL/AF_UNIX */
 #endif /* _INTERNAL_FILE_H */
 
 
@@ -128,6 +147,7 @@ struct file {
 #define DTYPE_SOCKET    5       /* socket (inet.library interface) */
 #define DTYPE_USOCKET   6       /* socket (own socket code) */
 #define DTYPE_TTY       7       /* AmigaOS file, with special access functions */
+#define DTYPE_BPF       8       /* bsdsocket.library Berkeley Packet Filter */
 /* more to follow.. */
 
-#endif /* _SYS_FILE_H */
+#endif /* _SYS_FILE_H_ */

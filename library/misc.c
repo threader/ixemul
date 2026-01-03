@@ -24,36 +24,77 @@
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
+#include <sys/types.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <stdlib.h>
+#include <string.h>
 
-int
+pid_t
 getpid(void)
 {
-  return (int)FindTask (0);
+#ifdef NATIVE_MORPHOS
+  pid_t pid;
+  NewGetTaskAttrsA(NULL, &pid, sizeof(pid), TASKINFOTYPE_PID, NULL);
+  return pid;
+#else
+  return (pid_t)SysBase->ThisTask;
+#endif
 }
 
-int
+
+pid_t
 getppid(void)
 {
   usetup;
-  
+#ifdef NATIVE_MORPHOS
+  pid_t pid;
+  /* ix_open/ix_close use magic pid of "1" to indicate 'init'. This is somewhat
+     wrong as this refers to CLI #1 under MorphOS. This may be a problem. - Piru
+  */
+  if (u.p_pptr == (struct Process *) 1)
+    return 1;
+  NewGetTaskAttrsA(&u.p_pptr->pr_Task, &pid, sizeof(pid), TASKINFOTYPE_PID, NULL);
+  return pid;
+#else
   return (int)u.p_pptr;
+#endif
 }
 
 int
-setpgid(int pid, int pgrp)
+setpgid(pid_t pid, pid_t pgrp)
 {
   usetup;
 
+  if (pgrp < 0)
+    {
+      errno = EINVAL;
+      return -1;
+    }
+
   if (pid)
-      getuser(pid)->p_pgrp = pgrp;
+    {
+#ifdef NATIVE_MORPHOS
+      struct Task *task = FindTaskByPID(pid);
+#else
+      struct Task *task = (struct Task *) pid;
+#endif
+      struct user *u_ptr = task ? getuser(task) : NULL;
+      if (!u_ptr)
+	{
+	  errno = ESRCH;
+	  return -1;
+	}
+      u_ptr->p_pgrp = pgrp;
+    }
   else
       u.p_pgrp = pgrp;
   return 0;
 }
 
 int
-setpgrp(int pid, int pgrp)
+setpgrp(pid_t pid, pid_t pgrp)
 {
   return setpgid(pid, pgrp);
 }
@@ -122,7 +163,7 @@ gethostname(char *name, int namelen)
 }
 
 int
-sethostname(char *name, int namelen)
+sethostname(const char *name, int namelen)
 {
   int len;
   usetup;
@@ -140,7 +181,11 @@ sethostname(char *name, int namelen)
 int
 getpagesize(void)
 {
-  return 4096;
+#ifdef NATIVE_MORPHOS
+  return page_size;
+#else
+  return 2048;
+#endif
 }
 
 void sync (void)
@@ -153,8 +198,8 @@ void sync (void)
 }
 
 int
-fork_disable (void) //avoid that autoconfig find this function
-{                   
+fork (void)
+{
   usetup;
   errno = ENOSYS;
   KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
@@ -173,28 +218,152 @@ mkfifo (const char *path, mode_t mode)
 int
 mknod (const char *path, mode_t mode, dev_t dev)
 {
+  int fd;
   usetup;
-  errno = ENOSYS;
-  KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
-  return -1;
+
+  switch (mode & S_IFMT)
+    {
+    case S_IFREG:
+    case 0:
+      break;
+    default:
+      errno = EINVAL;
+      KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
+      return -1;
+    }
+
+  fd = syscall(SYS_open, path, O_WRONLY | O_CREAT | O_EXCL, mode);
+  if (fd != -1)
+    syscall(SYS_close, fd);
+
+  return fd == -1 ? -1 : 0;
 }
 
-void __flush_cache(void *adr, int len)
-{
-  CacheClearE(adr, len, CACRF_ClearI | CACRF_ClearD);
-}
+#if 0 //def NATIVE_MORPHOS
+asm("
+	.section \".text\"
+	.globl	__flush_cache
+	.type	__flush_cache,@function
+__flush_cache:
+	cmpwi	0,4,0
+	addi	4,4,31
+	mr	5,3
+	srwi    4,4,5
+	mtctr	4
+	beqlr
+l1:
+	dcbf	0,3	/* flush data cache lines */
+	addi	3,3,32
+	bdnz	l1
 
-void ix_flush_insn_cache(void *adr, int len)
-{
-  CacheClearE(adr, len, CACRF_ClearI);
-}
+	sync
+	mtctr	4
+l2:
+	icbi	0,5	/* invalidate insn cache lines */
+	addi	5,5,32
+	bdnz	l2
 
-void ix_flush_data_cache(void *adr, int len)
+	sync
+	isync
+	blr
+__end_flush_cache:
+	.size	__flush_cache,__end_flush_cache-__flush_cache
+");
+
+#else
+void __flush_cache(void *addr, int len)
 {
-  CacheClearE(adr, len, CACRF_ClearD);
+#ifdef NATIVE_MORPHOS
+  CacheFlushDataInstArea(addr, len);
+#endif
+  CacheClearE(addr, len, CACRF_ClearI | CACRF_ClearD);
 }
+#endif
+
+
+#if 0 //def NATIVE_MORPHOS
+asm("
+	.section \".text\"
+	.globl	ix_flush_insn_cache
+	.type	ix_flush_insn_cache,@function
+ix_flush_insn_cache:
+	cmpwi	0,4,0
+	addi	4,4,31
+	mr	5,3
+	srwi    4,4,5
+	mtctr	4
+	beqlr
+l3:
+	dcbst	0,3	/* store dirty data cache lines */
+	addi	3,3,32
+	bdnz	l3
+
+	sync
+	mtctr	4
+l4:
+	icbi	0,5	/* invalidate insn cache lines */
+	addi	5,5,32
+	bdnz	l4
+
+	sync
+        isync
+	blr
+__end_ix_flush_insn_cache:
+	.size	ix_flush_insn_cache,__end_ix_flush_insn_cache-ix_flush_insn_cache
+");
+
+#else
+void ix_flush_insn_cache(void *addr, int len)
+{
+#ifdef NATIVE_MORPHOS
+  CacheInvalidInstArea(addr, len);
+#endif
+  CacheClearE(addr, len, CACRF_ClearI);
+}
+#endif
+
+#if 0 //def NATIVE_MORPHOS
+asm("
+	.section \".text\"
+	.globl	ix_flush_data_cache
+	.type	ix_flush_data_cache,@function
+ix_flush_data_cache:
+	cmpwi	0,4,0
+	addi	4,4,31
+	mr	5,3
+	srwi    4,4,5
+	mtctr	4
+	beqlr
+l5:
+	dcbf    0,3	/* flush data cache lines */
+	addi	3,3,32
+	bdnz	l5
+
+	sync
+	blr
+__end_ix_flush_data_cache:
+	.size	ix_flush_data_cache,__end_ix_flush_data_cache-ix_flush_data_cache
+");
+
+#else
+void ix_flush_data_cache(void *addr, int len)
+{
+#ifdef NATIVE_MORPHOS
+  CacheFlushDataArea(addr, len);
+  /*
+   * Here we only flush data cache, so calling CacheClearE would do
+   * nothing anyway. - Piru
+   */
+#else
+  CacheClearE(addr, len, CACRF_ClearD);
+#endif
+}
+#endif
 
 void ix_flush_caches(void)
 {
+#ifdef NATIVE_MORPHOS
+  CacheFlushDataInstArea(0, 0xffffffff);
+#endif
   CacheClearU();
 }

@@ -34,10 +34,10 @@ int
 isatty(int fd)
 {
   usetup;
-  struct file *f = u.u_ofile[fd];
+  struct file *f;
   int result = 0;
 
-  if (fd >= 0 && fd < NOFILE && f)
+  if (fd >= 0 && fd < NOFILE && (f = u.u_ofile[fd]))
     {
       if (f->f_type == DTYPE_FILE)
 	result = IsInteractive(CTOBPTR(f->f_fh)) ? 1 : 0;

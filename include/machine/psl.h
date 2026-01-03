@@ -33,7 +33,9 @@
  *      @(#)psl.h       7.2 (Berkeley) 5/4/91
  */
 
-#ifndef PSL_C
+#ifndef _MACHINE_PSL_H_
+#define _MACHINE_PSL_H_
+
 /*
  * MC68000 program status word
  */
@@ -70,4 +72,5 @@
  */
 #define USERMODE(ps)    (((ps) & PSL_S) == 0)
 #define BASEPRI(ps)     (((ps) & PSL_IPL7) == 0)
-#endif
+
+#endif /* _MACHINE_PSL_H_ */

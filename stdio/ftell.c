@@ -57,7 +57,7 @@ long
 ftell(fp)
 	register FILE *fp;
 {
-	register fpos_t pos;
+	register fpos64_t pos;
 	usetup;
 
 	if (fp->_seek == NULL) {
@@ -73,9 +73,9 @@ ftell(fp)
 	if (fp->_flags & __SOFF)
 		pos = fp->_offset;
 	else {
-		pos = (*fp->_seek)(fp->_cookie, (fpos_t)0, SEEK_CUR);
-		if (pos == -1L)
-			return (pos);
+		pos = _call_seekfn(fp, (fpos64_t)0LL, SEEK_CUR);
+		if (pos == -1LL)
+			return -1;
 	}
 	if (fp->_flags & __SRD) {
 		/*
@@ -93,6 +93,13 @@ ftell(fp)
 		 * underlying object.
 		 */
 		pos += fp->_p - fp->_bf._base;
+	}
+	/*
+	 * Fail if the API cannot represent the result.
+	 */
+	if (pos < -0x80000000LL || pos > 0x7fffffffLL) {
+		errno = ESPIPE; /* EOVERFLOW */
+		return -1;
 	}
 	return (pos);
 }

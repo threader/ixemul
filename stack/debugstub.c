@@ -7,8 +7,6 @@
  */
 
 #if 0
-#include <stdio.h>
-#include <inline/exec.h>
 #undef FOR_LIBC // No longer supported since pOS is dead...
 #if defined(FOR_LIBC)
 
@@ -36,61 +34,37 @@ void KPrintF(const char *format, ...)
   pOS_VKPrintf(format, (ULONG *)(&format + 1));
 }
 #endif
-//#define kprintf KPrintF
-//int vkprintf(const unsigned char *fmt, _BSD_VA_LIST_ args)
-//{
-//   unsigned char buf[255];
-//   int i, ret;
-//
-//   ret = vsprintf(buf, fmt, args);
-//
-//   for(i = 0; buf[i]; i++)
-//   {
-//      RawPutChar(buf[i]);
-//   }
-//
-//   return ret;
-//}
-//
-//int KPrintF(const unsigned char * fmt, ...)
-//{
-//   _BSD_VA_LIST_ ap;
-//   int result;
-//
-//   va_start(ap, fmt);
-//   result = vkprintf(fmt, ap);
-//   va_end(ap);
-//
-//   return result;
-//}
 
+#if !defined(NATIVE_MORPHOS) && defined(FOR_LIBC)
+asm("\n"
+"	.globl  _KPrintF\n"
+"\n"
+"KPutChar:\n"
+"	movel   a6,sp@-\n"
+"	movel   4:W,a6\n"
+"	jsr     a6@(-516:W)\n"
+"	movel   sp@+,a6\n"
+"	rts\n"
+"\n"
+"KDoFmt:\n"
+"	movel   a6,sp@-\n"
+"	movel   4:W,a6\n"
+"	jsr     a6@(-522:W)\n"
+"	movel   sp@+,a6\n"
+"	rts\n"
+"\n"
+"_KPrintF:\n"
+"	movel   "A4(_ix_os)",d0\n"
+"	cmpil   #0x704F5300,d0\n"
+"	beqs    _pos_kprintf\n"
+"	lea     sp@(4),a1\n"
+"	movel   a1@+,a0\n"
+"	movel   a2,sp@-\n"
+"	lea     KPutChar,a2\n"
+"	jbsr    KDoFmt\n"
+"	movel   sp@+,a2\n"
+"	rts\n"
+);
 
-//#if !defined(NATIVE_MORPHOS)
-//__asm(".globl  _KPrintF \n\
-//\n\
-//KPutChar: \n\
-//	movel   a6,sp@- \n\
-//	movel   4:W,a6 \n\
-//	jsr     a6@(-516:W) \n\
-//	movel   sp@+,a6 \n\
-//	rts \n\
-//\n\
-//KDoFmt: \n\
-//	movel   a6,sp@- \n\
-//	movel   4:W,a6 \n\
-//	jsr     a6@(-522:W) \n\
-//	movel   sp@+,a6 \n\
-//	rts \n\
-//\n\
-//_KPrintF: \n\
-//	lea     sp@(4),a1 \n\
-//	movel   a1@+,a0 \n\
-//	movel   a2,sp@- \n\
-//	lea     KPutChar,a2 \n\
-//	jbsr    KDoFmt \n\
-//	movel   sp@+,a2 \n\
-//	rts \n\
-//"); 
-//
-//#endif
+#endif
 #endif

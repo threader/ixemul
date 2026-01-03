@@ -1,12 +1,13 @@
-#ifndef AMITCP_SOCKETBASETAGS_H
-#define AMITCP_SOCKETBASETAGS_H \
-       "$Id: socketbasetags.h,v 1.1.1.1 2005/03/15 15:57:12 laire Exp $"
+#ifndef _AMITCP_SOCKETBASETAGS_H_
+#define _AMITCP_SOCKETBASETAGS_H_
 /*
  *      TAG values for SocketBaseTagList()
  *
- *      Copyright © 1994 AmiTCP/IP Group,
- *                       Network Solutions Development, Inc.
- *                       All rights reserved.
+ *      Copyright © 1994-2000 AmiTCP/IP Group,
+ *      Network Solutions Development, Inc.
+ *      All rights reserved.
+ *
+ *      $Id: socketbasetags.h,v 1.3 2020/03/29 13:54:26 piru Exp $
  */
 
 #ifndef UTILITY_TAGITEM_H
@@ -21,7 +22,8 @@
 /*
  * Argument passing convention (bit 15)
  */
-#define SBTF_REF 0x8000         /* 0x0000 == VAL */
+#define SBTF_VAL 0x0000 /* by value */
+#define SBTF_REF 0x8000 /* by reference */
 
 /*
  * Code (bits 1-14)
@@ -33,12 +35,12 @@
 /* 
  * Direction (bit 0)
  */
-#define SBTF_SET  0x1           /* 0 == GET */
+#define SBTF_GET 0x0
+#define SBTF_SET 0x1
 
 /*
- * Macros to set things up
- * We keep the TAG_USER (bit 31) set to be compatible with tagitem.h
- * conventions.
+ * Macros used with the SocketBaseTags() call. 'code' takes a STBC_
+ * value and the argument goes in ti_Data.
  */
 #define SBTM_GETREF(code) \
   (TAG_USER | SBTF_REF | (((code) & SBTS_CODE) << SBTB_CODE))
@@ -53,22 +55,20 @@
  * Tag code definitions. These codes are used with one of the above macros.
  *
  * All arguments are ULONG's or pointers (PTR suffix).
- *
- * NOTE: Tag code 0 is not used (see utility/tagitem.h).
  */
 
 /* signal masks */
-#define SBTC_BREAKMASK          1
-#define SBTC_SIGIOMASK          2
-#define SBTC_SIGURGMASK         3
-#define SBTC_SIGEVENTMASK       4 /* V 4.0 addition */
+#define SBTC_BREAKMASK    1
+#define SBTC_SIGIOMASK    2
+#define SBTC_SIGURGMASK   3
+#define SBTC_SIGEVENTMASK 4
 
 /* error code handling */
-#define SBTC_ERRNO              6
-#define SBTC_HERRNO             7
+#define SBTC_ERRNO  6
+#define SBTC_HERRNO 7
 
 /* socket descriptor table related tags */
-#define SBTC_DTABLESIZE         8
+#define SBTC_DTABLESIZE 8
 
 /* link library fd allocation callback
  * 
@@ -79,7 +79,7 @@
  *
  * see net.lib sources for an example
  */
-#define SBTC_FDCALLBACK         9
+#define SBTC_FDCALLBACK 9
 /*
  * "action" values:
  */
@@ -88,10 +88,10 @@
 #define FDCB_CHECK 2
 
 /* syslog variables (see netinclude:sys/syslog.h for values) */
-#define SBTC_LOGSTAT            10
-#define SBTC_LOGTAGPTR          11
-#define SBTC_LOGFACILITY        12
-#define SBTC_LOGMASK            13
+#define SBTC_LOGSTAT     10
+#define SBTC_LOGTAGPTR   11
+#define SBTC_LOGFACILITY 12
+#define SBTC_LOGMASK     13
 
 /*
  * The argument of following error string tags is a ULONG,
@@ -101,20 +101,20 @@
  * NOTE: error numbers defined in <exec/errors.h> are negative and must be
  * negated (turned to positive) before passing to the SocketBaseTagList().
  */
-#define SBTC_ERRNOSTRPTR        14 /* <sys/errno.h> */
-#define SBTC_HERRNOSTRPTR       15 /* <netdb.h> */
-#define SBTC_IOERRNOSTRPTR      16 /* <exec/errors.h> SEE NOTE ABOVE */
-#define SBTC_S2ERRNOSTRPTR      17 /* <devices/sana2.h> */
-#define SBTC_S2WERRNOSTRPTR     18 /* <devices/sana2.h> */
+#define SBTC_ERRNOSTRPTR    14 /* <sys/errno.h> */
+#define SBTC_HERRNOSTRPTR   15 /* <netdb.h> */
+#define SBTC_IOERRNOSTRPTR  16 /* <exec/errors.h> SEE NOTE ABOVE */
+#define SBTC_S2ERRNOSTRPTR  17 /* <devices/sana2.h> */
+#define SBTC_S2WERRNOSTRPTR	18 /* <devices/sana2.h> */
 
 
-/* errno pointer & size SETTING (only) */
-#define SBTC_ERRNOBYTEPTR       21
-#define SBTC_ERRNOWORDPTR       22
-#define SBTC_ERRNOLONGPTR       24
+/* links the errno pointer & size to the errno variable in your program */
+#define SBTC_ERRNOBYTEPTR 21
+#define SBTC_ERRNOWORDPTR 22
+#define SBTC_ERRNOLONGPTR 24
 /*
  * Macro for generating the errnoptr tag code from a (constant) size.
- * only 1,2 & 4 are legal 'size' values. If the 'size' value is illegal,
+ * only 1, 2 & 4 are legal 'size' values. If the 'size' value is illegal,
  * the tag is set to 0, which causes SocketBaseTagList() to fail.
  */
 #define SBTC_ERRNOPTR(size)    ((size == sizeof(long)) ? SBTC_ERRNOLONGPTR   :\
@@ -122,16 +122,35 @@
 				 ((size == sizeof(char)) ? SBTC_ERRNOBYTEPTR :\
 				  0)))
 
-/* h_errno pointer */
-#define SBTC_HERRNOLONGPTR      25
+/* links the h_errno pointer to the h_errno variable in your program */
+#define SBTC_HERRNOLONGPTR 25
 
-#ifdef notyet
+/* protocol stack release information string pointer (read only!) */
+#define SBTC_RELEASESTRPTR 29
+
+/* Number of available Berkeley Packet Filter channels */
+#define SBTC_NUM_PACKET_FILTER_CHANNELS 40
+
 /*
- * Different boolean variables
+ * Function pointer to get errno pointer. If specified this
+ * function is called to set up the initial errno pointer value.
+ * called as: int *ptr = func(void);
+ *            D0
+ * This pointer is also inherited to child processes that use the
+ * implicit "autoopen" feature of NetStack (processes calling
+ * bsdsocket.library without opening it).
  */
-/* use 4.3BSD compatible sockaddr structures */
-#define SBTC_COMPAT43           29 
-#endif
+#define SBTC_ERRNOFUNCPTR 80
 
+/*
+ * Function pointer to get h_errno pointer. If specified this
+ * function is called to set up the initial h_errno pointer value.
+ * Called as: int *ptr = func(void);
+ *            D0
+ * This pointer is also inherited to child processes that use the
+ * implicit "autoopen" feature of NetStack (processes calling
+ * bsdsocket.library without opening it).
+ */
+#define SBTC_HERRNOFUNCPTR 81
 
-#endif /* !AMITCP_SOCKETBASETAGS_H */
+#endif /* !_AMITCP_SOCKETBASETAGS_H_ */

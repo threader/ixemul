@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 1989 The Regents of the University of California.
+ * Copyright (C) 2021 Harry Sintonen
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms are permitted
@@ -27,7 +28,6 @@ static char sccsid[] = "@(#)strftime.c  5.8 (Berkeley) 6/1/90";
  *       for inclusion in a shared library (too much static stuff...)
  */
 
-
 #define _KERNEL
 #include "ixemul.h"
 
@@ -36,189 +36,237 @@ static char sccsid[] = "@(#)strftime.c  5.8 (Berkeley) 6/1/90";
 #include <time.h>
 #include <tzfile.h>
 #include <string.h>
+#ifdef USE_WIDECHAR
+#include <wchar.h>
+#endif
 
-static char *afmt[] = {
-	"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
+#ifndef USE_WIDECHAR
+#define CHARTYPE char
+#define MKS(x) x
+#define FUNCNAME strftime
+#else
+#define CHARTYPE wchar_t
+#define MKS(x) L ## x
+#define FUNCNAME wcsftime
+#endif
+
+static const CHARTYPE *afmt[] = {
+	MKS("Sun"), MKS("Mon"), MKS("Tue"), MKS("Wed"), MKS("Thu"), MKS("Fri"), MKS("Sat"),
 };
-static char *Afmt[] = {
-	"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
-	"Saturday",
+static const CHARTYPE *Afmt[] = {
+	MKS("Sunday"), MKS("Monday"), MKS("Tuesday"), MKS("Wednesday"), MKS("Thursday"), MKS("Friday"),
+	MKS("Saturday"),
 };
-static char *bfmt[] = {
-	"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
-	"Oct", "Nov", "Dec",
+static const CHARTYPE *bfmt[] = {
+	MKS("Jan"), MKS("Feb"), MKS("Mar"), MKS("Apr"), MKS("May"), MKS("Jun"), MKS("Jul"), MKS("Aug"), MKS("Sep"),
+	MKS("Oct"), MKS("Nov"), MKS("Dec"),
 };
-static char *Bfmt[] = {
-	"January", "February", "March", "April", "May", "June", "July",
-	"August", "September", "October", "November", "December",
+static const CHARTYPE *Bfmt[] = {
+	MKS("January"), MKS("February"), MKS("March"), MKS("April"), MKS("May"), MKS("June"), MKS("July"),
+	MKS("August"), MKS("September"), MKS("October"), MKS("November"), MKS("December"),
 };
 
-static size_t _fmt(const char *, const struct tm *);
-static int _conv (int, int, char);
-static int _add (char *);
-
-size_t strftime(char *s, size_t maxsize, const char *format, const struct tm *t)
+struct localvars
 {
-	usetup;
-	size_t res = 0;
+	CHARTYPE *u_pt;
+	size_t    u_gsize;
+};
 
-	u.u_pt = s;
-	if ((u.u_gsize = maxsize) < 1)
+static size_t _fmt(const CHARTYPE *, const struct tm *, struct localvars *);
+static int _conv (int, int, CHARTYPE, struct localvars *);
+static int _add (const CHARTYPE *, struct localvars *);
+
+size_t FUNCNAME(CHARTYPE *s, size_t maxsize, const CHARTYPE *format, const struct tm *t)
+{
+	size_t res = 0;
+	struct localvars lv = {s, maxsize};
+
+	if (maxsize < 1)
 		return 0;
-	if (_fmt(format, t)) {
-		*u.u_pt = '\0';
-		res = maxsize - u.u_gsize;
+	if (_fmt(format, t, &lv)) {
+		*lv.u_pt = MKS('\0');
+		res = maxsize - lv.u_gsize;
 	}
 	return res;
 }
 
-static size_t _fmt(const char *format, const struct tm *t)
+static size_t _fmt(const CHARTYPE *format, const struct tm *t, struct localvars *lv)
 {
-	usetup;
-
 	for (; *format; ++format) {
-		if (*format == '%')
+		if (*format == MKS('%'))
 			switch (*++format) {
-			case '\0':
+			case MKS('\0'):
 				--format;
 				break;
-			case 'A':
+			case MKS('A'):
 				if (t->tm_wday < 0 || t->tm_wday > 6)
 					return(0);
-				if (!_add(Afmt[t->tm_wday]))
+				if (!_add(Afmt[t->tm_wday], lv))
 					return(0);
 				continue;
-			case 'a':
+			case MKS('a'):
 				if (t->tm_wday < 0 || t->tm_wday > 6)
 					return(0);
-				if (!_add(afmt[t->tm_wday]))
+				if (!_add(afmt[t->tm_wday], lv))
 					return(0);
 				continue;
-			case 'B':
+			case MKS('B'):
 				if (t->tm_mon < 0 || t->tm_mon > 11)
 					return(0);
-				if (!_add(Bfmt[t->tm_mon]))
+				if (!_add(Bfmt[t->tm_mon], lv))
 					return(0);
 				continue;
-			case 'b':
-			case 'h':
+			case MKS('b'):
+			case MKS('h'):
 				if (t->tm_mon < 0 || t->tm_mon > 11)
 					return(0);
-				if (!_add(bfmt[t->tm_mon]))
+				if (!_add(bfmt[t->tm_mon], lv))
 					return(0);
 				continue;
-			case 'C':
-				if (!_fmt("%a %b %e %H:%M:%S %Y", t))
+			case MKS('C'):
+				if (!_fmt(MKS("%a %b %e %H:%M:%S %Y"), t, lv))
 					return(0);
 				continue;
-			case 'c':
-				if (!_fmt("%m/%d/%y %H:%M:%S", t))
+			case MKS('c'):
+				if (!_fmt(MKS("%m/%d/%y %H:%M:%S"), t, lv))
 					return(0);
 				continue;
-			case 'e':
-				if (!_conv(t->tm_mday, 2, ' '))
+			case MKS('e'):
+				if (!_conv(t->tm_mday, 2, MKS(' '), lv))
 					return(0);
 				continue;
-			case 'D':
-				if (!_fmt("%m/%d/%y", t))
+			case MKS('F'): // Equivalent to %Y-%m-%d (the ISO 8601 date format). (C99)
+				if (!_fmt(MKS("%Y-%m-%d"), t, lv))
 					return(0);
 				continue;
-			case 'd':
-				if (!_conv(t->tm_mday, 2, '0'))
+			case MKS('D'):
+				if (!_fmt(MKS("%m/%d/%y"), t, lv))
 					return(0);
 				continue;
-			case 'H':
-				if (!_conv(t->tm_hour, 2, '0'))
+			case MKS('d'):
+				if (!_conv(t->tm_mday, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'I':
+			case MKS('H'):
+				if (!_conv(t->tm_hour, 2, MKS('0'), lv))
+					return(0);
+				continue;
+			case MKS('I'):
 				if (!_conv(t->tm_hour % 12 ?
-				    t->tm_hour % 12 : 12, 2, '0'))
+				    t->tm_hour % 12 : 12, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'j':
-				if (!_conv(t->tm_yday + 1, 3, '0'))
+			case MKS('j'):
+				if (!_conv(t->tm_yday + 1, 3, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'k':
-				if (!_conv(t->tm_hour, 2, ' '))
+			case MKS('k'):
+				if (!_conv(t->tm_hour, 2, MKS(' '), lv))
 					return(0);
 				continue;
-			case 'l':
+			case MKS('l'):
 				if (!_conv(t->tm_hour % 12 ?
-				    t->tm_hour % 12 : 12, 2, ' '))
+				    t->tm_hour % 12 : 12, 2, MKS(' '), lv))
 					return(0);
 				continue;
-			case 'M':
-				if (!_conv(t->tm_min, 2, '0'))
+			case MKS('M'):
+				if (!_conv(t->tm_min, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'm':
-				if (!_conv(t->tm_mon + 1, 2, '0'))
+			case MKS('m'):
+				if (!_conv(t->tm_mon + 1, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'n':
-				if (!_add("\n"))
+			case MKS('n'):
+				if (!_add(MKS("\n"), lv))
 					return(0);
 				continue;
-			case 'p':
-				if (!_add(t->tm_hour >= 12 ? "PM" : "AM"))
+			case MKS('p'):
+				if (!_add(t->tm_hour >= 12 ? MKS("PM") : MKS("AM"), lv))
 					return(0);
 				continue;
-			case 'R':
-				if (!_fmt("%H:%M", t))
+			case MKS('R'):
+				if (!_fmt(MKS("%H:%M"), t, lv))
 					return(0);
 				continue;
-			case 'r':
-				if (!_fmt("%I:%M:%S %p", t))
+			case MKS('r'):
+				if (!_fmt(MKS("%I:%M:%S %p"), t, lv))
 					return(0);
 				continue;
-			case 'S':
-				if (!_conv(t->tm_sec, 2, '0'))
+			case MKS('S'):
+				if (!_conv(t->tm_sec, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'T':
-			case 'X':
-				if (!_fmt("%H:%M:%S", t))
+			case MKS('T'):
+			case MKS('X'):
+				if (!_fmt(MKS("%H:%M:%S"), t, lv))
 					return(0);
 				continue;
-			case 't':
-				if (!_add("\t"))
+			case MKS('t'):
+				if (!_add(MKS("\t"), lv))
 					return(0);
 				continue;
-			case 'U':
+			case MKS('U'):
 				if (!_conv((t->tm_yday + 7 - t->tm_wday) / 7,
-				    2, '0'))
+				    2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'W':
+			case MKS('u'): // Weekday as a decimal number, where Monday is 1 (ISO 8601 format) (range [1-7])
+				if (!_conv(1 + (t->tm_wday + 6) % 7,
+				    1, MKS('0'), lv))
+					return(0);
+				continue;
+			case MKS('W'):
 				if (!_conv((t->tm_yday + 7 -
 				    (t->tm_wday ? (t->tm_wday - 1) : 6))
-				    / 7, 2, '0'))
+				    / 7, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'w':
-				if (!_conv(t->tm_wday, 1, '0'))
+			case MKS('w'):
+				if (!_conv(t->tm_wday, 1, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'x':
-				if (!_fmt("%m/%d/%y", t))
+			case MKS('x'):
+				if (!_fmt(MKS("%m/%d/%y"), t, lv))
 					return(0);
 				continue;
-			case 'y':
+			case MKS('y'):
 				if (!_conv((t->tm_year + TM_YEAR_BASE)
-				    % 100, 2, '0'))
+				    % 100, 2, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'Y':
-				if (!_conv(t->tm_year + TM_YEAR_BASE, 4, '0'))
+			case MKS('Y'):
+				if (!_conv(t->tm_year + TM_YEAR_BASE, 4, MKS('0'), lv))
 					return(0);
 				continue;
-			case 'Z':
-				if (!t->tm_zone || !_add(t->tm_zone))
-					return(0);
+			case MKS('z'): // The +hhmm or -hhmm numeric timezone (that is, the hour and minute offset from UTC). (SU)
+				{
+					const unsigned int mins = abs(t->tm_gmtoff) / 60;
+					const unsigned int hours = mins / 60;
+					if (!_add(t->tm_gmtoff < 0 ? MKS("-") : MKS("+"), lv) ||
+					    !_conv(hours % 24, 2, MKS('0'), lv) ||
+					    !_conv(mins % 60, 2, MKS('0'), lv))
+						return(0);
+				}
 				continue;
-			case '%':
+			case MKS('Z'):
+#ifndef USE_WIDECHAR
+				if (!t->tm_zone || !_add(t->tm_zone, lv))
+					return(0);
+#else
+				if (!t->tm_zone)
+					return(0);
+				{
+					const char *src = t->tm_zone;
+					size_t ct = mbsrtowcs(lv->u_pt, &src, lv->u_gsize, NULL);
+					if (ct == (size_t) -1)
+						return(0);
+					lv->u_gsize -= ct;
+					lv->u_pt += ct;
+				}
+#endif
+				continue;
+			case MKS('%'):
 			/*
 			 * X311J/88-090 (4.12.3.5): if conversion char is
 			 * undefined, behavior is undefined.  Print out the
@@ -227,34 +275,32 @@ static size_t _fmt(const char *format, const struct tm *t)
 			default:
 				break;
 		}
-		if (!u.u_gsize--)
+		if (!lv->u_gsize--)
 			return(0);
-		*u.u_pt++ = *format;
+		*lv->u_pt++ = *format;
 	}
-	return(u.u_gsize);
+	return(lv->u_gsize);
 }
 
-static int _conv(int n, int digits, char pad)
+static int _conv(int n, int digits, CHARTYPE pad, struct localvars *lv)
 {
-	char buf[10];
-	register char *p;
+	CHARTYPE buf[10];
+	register CHARTYPE *p;
 
-	buf[sizeof(buf) - 1] = '\0';
-	for (p = buf + sizeof(buf) - 2; n > 0 && p > buf; n /= 10, --digits)
-		*p-- = n % 10 + '0';
+	buf[sizeof(buf)/sizeof(buf[0]) - 1] = MKS('\0');
+	for (p = buf + sizeof(buf)/sizeof(buf[0]) - 2; n > 0 && p > buf; n /= 10, --digits)
+		*p-- = n % 10 + MKS('0');
 	while (p > buf && digits-- > 0)
 		*p-- = pad;
-	return(_add(++p));
+	return(_add(++p, lv));
 }
 
-static int _add(char *str)
+static int _add(const CHARTYPE *str, struct localvars *lv)
 {
-	usetup;
-
-	for (;; ++u.u_pt, --u.u_gsize) {
-		if (!u.u_gsize)
+	for (;; ++lv->u_pt, --lv->u_gsize) {
+		if (!lv->u_gsize)
 			return(0);
-		if (!(*u.u_pt = *str++))
+		if (!(*lv->u_pt = *str++))
 			return(1);
 	}
 }

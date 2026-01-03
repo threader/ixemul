@@ -44,11 +44,8 @@
 #ifndef _TIME_H_
 #define _TIME_H_
 
+#include <sys/types.h>
 #include <machine/ansi.h>
-
-#ifndef NULL
-#define NULL    0
-#endif
 
 #ifdef  _BSD_CLOCK_T_
 typedef _BSD_CLOCK_T_   clock_t;
@@ -60,10 +57,9 @@ typedef _BSD_TIME_T_    time_t;
 #undef  _BSD_TIME_T_
 #endif
 
-#ifdef  _BSD_SIZE_T_
-typedef _BSD_SIZE_T_    size_t;
-#undef  _BSD_SIZE_T_
-#endif
+#define __need_NULL
+#define __need_size_t
+#include <stddef.h>
 
 #define CLOCKS_PER_SEC  100
 
@@ -85,11 +81,15 @@ struct tm {
 
 __BEGIN_DECLS
 char *asctime __P((const struct tm *));
+char *asctime_r __P((const struct tm *, char *));
 clock_t clock __P((void));
 char *ctime __P((const time_t *));
+char *ctime_r __P((const time_t *, char *));
 double difftime __P((time_t, time_t));
 struct tm *gmtime __P((const time_t *));
+struct tm *gmtime_r __P((const time_t *, struct tm *));
 struct tm *localtime __P((const time_t *));
+struct tm *localtime_r __P((const time_t *, struct tm *));
 time_t mktime __P((struct tm *));
 size_t strftime __P((char *, size_t, const char *, const struct tm *));
 time_t time __P((time_t *));

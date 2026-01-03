@@ -45,11 +45,20 @@ sysconf (int name)
 
   switch (name)
     {
+    /*
+     * POSIX.1
+     */
     case _SC_ARG_MAX:
       return ARG_MAX;
       
     case _SC_CHILD_MAX:
       return CHILD_MAX;
+      
+    case _SC_HOST_NAME_MAX:
+      return HOST_NAME_MAX;
+      
+    case _SC_LOGIN_NAME_MAX:
+      return LOGIN_NAME_MAX;
       
     case _SC_CLK_TCK:
       return CLK_TCK;
@@ -60,7 +69,24 @@ sysconf (int name)
     case _SC_OPEN_MAX:
       return FD_SETSIZE; /* Was OPEN_MAX. See comments before getdtablesize()
 			    why this was changed. */
+    case _SC_PAGESIZE:
+      return page_size;
 
+/*    case _SC_STREAM_MAX:
+      return ; */
+    
+    case _SC_RE_DUP_MAX:
+      return RE_DUP_MAX;
+
+    case _SC_SYMLOOP_MAX:
+      return SYMLOOP_MAX;
+    
+/*    case _SC_TTY_NAME_MAX:
+      return ; */
+    
+    case _SC_TZNAME_MAX:
+      return TZNAME_MAX;
+    
     case _SC_JOB_CONTROL:
       return _POSIX_JOB_CONTROL;
     
@@ -70,6 +96,51 @@ sysconf (int name)
     case _SC_VERSION:
       return _POSIX_VERSION;
       
+    /*
+     * POSIX.2
+     */
+    
+    case _SC_BC_BASE_MAX:
+      return BC_BASE_MAX;
+
+    case _SC_BC_DIM_MAX:
+      return BC_DIM_MAX;
+
+    case _SC_BC_SCALE_MAX:
+      return BC_SCALE_MAX;
+
+    case _SC_BC_STRING_MAX:
+      return BC_STRING_MAX;
+
+/*    case _SC_COLL_WEIGHTS_MAX:
+      return ; */
+
+    case _SC_EXPR_NEST_MAX:
+      return EXPR_NEST_MAX;
+
+    case _SC_LINE_MAX:
+      return LINE_MAX;
+
+    /*
+     * Non standard
+     */
+
+    case _SC_PHYS_PAGES:
+      return AvailMem(MEMF_PUBLIC|MEMF_TOTAL) / page_size;
+
+    case _SC_AVPHYS_PAGES:
+      return AvailMem(MEMF_PUBLIC) / page_size;
+
+/*    case _SC_NPROCESSORS_CONF:
+      return ; */
+
+/*    case _SC_NPROCESSORS_ONLN:
+      return ; */
+
+    /*
+     * Unknown
+     */
+    
     default:
       errno = EINVAL;
       KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
@@ -82,9 +153,9 @@ long
 fpathconf (int fd, int name)
 {
   usetup;
-  struct file *f = u.u_ofile[fd];
+  struct file *f;
 
-  if ((unsigned)fd >= NOFILE || !f)
+  if ((unsigned)fd >= NOFILE || !(f = u.u_ofile[fd]))
     {
       errno = EBADF;
       KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));

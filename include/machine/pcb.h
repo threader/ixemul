@@ -40,6 +40,9 @@
  *      @(#)pcb.h       7.4 (Berkeley) 5/4/91
  */
 
+#ifndef _MACHINE_PCB_H_
+#define _MACHINE_PCB_H_
+
 #include <machine/frame.h>
 
 /*
@@ -64,3 +67,5 @@ struct pcb
 #define PCB_HPUXTRACE   0x0020  /* being traced by an HPUX process */
 #define PCB_HPUXBIN     0x0040  /* loaded from an HPUX format binary */
 				/* note: does NOT imply SHPUX */
+
+#endif /* _MACHINE_PCB_H_ */

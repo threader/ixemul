@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2018-2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -16,12 +17,14 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: utimes.c,v 1.1.1.1 2005/03/15 15:57:08 laire Exp $
+ *  $Id: utimes.c,v 1.10 2020/04/05 16:49:49 piru Exp $
  */
 
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
+#include <string.h>
+#include <alloca.h>
 
 #if 0
 
@@ -88,19 +91,37 @@ utimes(char *name, struct timeval *tvp)
 
 #else
 
+#include <proto/locale.h>
+
+/* NOTE: It could be argued that using local TZ might be more correct
+ * however: We consider the "system timezone" the native file datestamp
+ * format. So ignore the local TZ.
+ */
+#define USE_SYSTEM_TZ 1
+
 char *ix_to_ados(char *, const char *);
 char *check_root(char *);
+
+void callforopenfiles(const char *name, char *buf, void (*callback)(struct file *, void *), void *userdata);
+
+static void utimes_cb(struct file *fp, void *userdata)
+{
+  struct timeval *tv = userdata;
+  //fp->f_atime = ?
+  fp->f_mtime = *tv;
+  fp->f_stb_dirty = (fp->f_stb_dirty & ~FSDF_UTIME) | FSDF_SETTIME;
+}
 
 int
 utimes(char *name, struct timeval *tvp)
 {
   struct DateStamp ds;
-  struct timeval tv;
+  struct timeval tv, atv;
   int result;
   usetup;
   int omask;
-  char *buf = alloca(strlen(name) + 4);
-  LONG err;
+  char *obuf = alloca(strlen(name) + 4), *buf = obuf;
+  LONG err = 0;
 
   if (!tvp)
     /* in this case, fill in the current time */
@@ -110,16 +131,32 @@ utimes(char *name, struct timeval *tvp)
      * look at "modificationtime", that's tvp[1] */
     tv = tvp[1];
 
-  tv.tv_sec -= ix_get_gmt_offset();
+  atv = tv;
 
-  ds.ds_Days   = tv.tv_sec / (24 * 60 * 60);
+  if (LocaleBase)
+    {
+      ULONG newsec;
+      omask = syscall (SYS_sigsetmask, ~0);
+#if USE_SYSTEM_TZ
+      newsec = TZGetSysLocalTime(tv.tv_sec, NULL);
+#else
+      newsec = TZGetSysLocalTime(tv.tv_sec, getenv("TZ"));
+#endif
+      syscall (SYS_sigsetmask, omask);
+      if (newsec != ~0)
+        atv.tv_sec = newsec;
+    }
+  else
+    atv.tv_sec -= ix_get_gmt_offset(); /* UTC support: DONE */
+
+  ds.ds_Days   = atv.tv_sec / (24 * 60 * 60);
   /* subtract UNIX/AmigaOS time offset */
   ds.ds_Days  -= OFFSET_FROM_1970;
-  tv.tv_sec    %= 24 * 60 * 60;
-  ds.ds_Minute = tv.tv_sec / 60;
-  tv.tv_sec    %= 60;
-  ds.ds_Tick   = (tv.tv_sec * TICKS_PER_SECOND +
-		   (tv.tv_usec * TICKS_PER_SECOND)/1000000);
+  atv.tv_sec   %= 24 * 60 * 60;
+  ds.ds_Minute = atv.tv_sec / 60;
+  atv.tv_sec   %= 60;
+  ds.ds_Tick   = (atv.tv_sec * TICKS_PER_SECOND +
+		  (atv.tv_usec * TICKS_PER_SECOND)/1000000);
 
   buf = ix_to_ados(buf, name);
 
@@ -130,17 +167,45 @@ utimes(char *name, struct timeval *tvp)
   if (! result)
     {
       err = IoErr();
-      if (err == ERROR_OBJECT_NOT_FOUND)
-      {
-	buf = check_root(buf);
-	if (buf && *buf)
-	  {
-	    result = SetFileDate(buf, &ds);
-	    if (result)
-	      err = 0;
-	  }
-	SetIoErr(err);
-      }
+      if (err == ERROR_IS_SOFT_LINK)
+	{
+	  char *pathpos = PathPart(buf);
+	  if (pathpos != buf) /* There must be a dir component */
+	    {
+	      BPTR dirlock;
+	      char oldch = *pathpos;
+	      *pathpos = '\0';
+	      dirlock = Lock(buf, ACCESS_READ);
+	      if (dirlock)
+		{
+		  dirlock = CurrentDir(dirlock);
+		  *pathpos = oldch;
+		  result = SetFileDate(FilePart(buf), &ds);
+		  if (!result)
+		    err = IoErr();
+		  UnLock(CurrentDir(dirlock));
+		}
+	    }
+	}
+      else if (err == ERROR_OBJECT_NOT_FOUND)
+	{
+	  buf = check_root(buf);
+	  if (buf && *buf)
+	    {
+	      result = SetFileDate(buf, &ds);
+	      if (!result)
+		err = IoErr();
+	    }
+        }
+    }
+
+  /* Regardless if the operation was successful or not, check if the file is open and
+     store the time for restoration at close(). This works around the difference
+     between amigoid and unix filesystems. */
+  /*if (result)*/
+
+    {
+      callforopenfiles(name, obuf, utimes_cb, &tv);
     }
 
   syscall (SYS_sigsetmask, omask);

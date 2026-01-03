@@ -33,8 +33,8 @@
  *      @(#)fcntl.h     5.14 (Berkeley) 7/1/91
  */
 
-#ifndef _FCNTL_H_
-#define _FCNTL_H_
+#ifndef _SYS_FCNTL_H_
+#define _SYS_FCNTL_H_
 
 /*
  * This file includes the definitions for open and fcntl
@@ -134,11 +134,9 @@
 #define F_GETOWN        5               /* get SIGIO/SIGURG proc/pgrp */
 #define F_SETOWN        6               /* set SIGIO/SIGURG proc/pgrp */
 #endif
-#if RECORD_LOCKING_NOT_IMPLEMENTED
 #define F_GETLK         7               /* get record locking information */
 #define F_SETLK         8               /* set record locking information */
 #define F_SETLKW        9               /* F_SETLK; wait if blocked */
-#endif
 
 /* ixemul-private. Used to implement IXPIPE: */
 #define F_INTERNALIZE   4242
@@ -148,11 +146,9 @@
 #define FD_CLOEXEC      1               /* close-on-exec flag */
 
 /* record locking flags (F_GETLK, F_SETLK, F_SETLKW) */
-#if RECORD_LOCKING_NOT_IMPLEMENTED
 #define F_RDLCK         1               /* shared or read lock */
 #define F_UNLCK         2               /* unlock */
 #define F_WRLCK         3               /* exclusive or write lock */
-#endif
 #ifdef _KERNEL
 #define F_WAIT          0x010           /* Wait until lock is granted */
 #define F_FLOCK         0x020           /* Use flock(2) semantics for lock */
@@ -170,8 +166,11 @@ struct flock {
 	off_t   l_start;        /* starting offset */
 	off_t   l_len;          /* len = 0 means until end of file */
 	pid_t   l_pid;          /* lock owner */
-};
-
+}
+#if defined(__GNUC__) && __GNUC__ > 2
+__attribute__ ((deprecated))
+#endif
+;
 
 #ifndef _POSIX_SOURCE
 /* lock operations for flock(2) */
@@ -195,4 +194,4 @@ int     flock __P((int, int));
 #endif /* !_POSIX_SOURCE */
 __END_DECLS
 
-#endif /* !_FCNTL_H_ */
+#endif /* !_SYS_FCNTL_H_ */

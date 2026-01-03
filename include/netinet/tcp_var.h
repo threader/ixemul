@@ -17,6 +17,9 @@
  *      @(#)tcp_var.h   7.8 (Berkeley) 6/29/88
  */
 
+#ifndef _NETINET_TCP_VAR_H_
+#define _NETINET_TCP_VAR_H_
+
 /*
  * TCP configuration:  This is a half-assed attempt to make TCP
  * self-configure for a few varieties of 4.2 and 4.3-based unixes.
@@ -231,3 +234,5 @@ struct  tcpiphdr *tcp_template();
 struct  tcpcb *tcp_close(), *tcp_drop();
 struct  tcpcb *tcp_timers(), *tcp_disconnect(), *tcp_usrclosed();
 #endif
+
+#endif /* _NETINET_TCP_VAR_H_ */

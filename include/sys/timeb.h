@@ -33,6 +33,9 @@
  *      @(#)timeb.h     7.2 (Berkeley) 5/5/91
  */
 
+#ifndef _SYS_TIMEB_H_
+#define _SYS_TIMEB_H_
+
 /* The ftime(2) system call structure -- deprecated. */
 struct timeb {
 	time_t  time;                   /* seconds since the Epoch */
@@ -40,3 +43,5 @@ struct timeb {
 	short   timezone;               /* minutes west of CUT */
 	short   dstflag;                /* DST == non-zero */
 };
+
+#endif /* _SYS_TIMEB_H_ */

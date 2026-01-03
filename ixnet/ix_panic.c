@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1994  Rafael W. Luebbert
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -21,7 +22,6 @@
 #include <ixemul.h>
 #include <stdarg.h>
 #include <proto/intuition.h>
-#include <intuition/intuition.h>
 
 #ifdef __MORPHOS__
 #define GET_VA_ARRAY(x) __va_overflow(x)
@@ -32,8 +32,7 @@
 void ix_panic(const char *msg, ...)
 {
   struct IntuitionBase *IntuitionBase;
-  u_char old_flags;
-  struct Task *me = SysBase->ThisTask;
+  u_long old_except;
   va_list ap;
 
   /*
@@ -41,10 +40,9 @@ void ix_panic(const char *msg, ...)
    * sure that no signals are processed while in here.
    * Since this function may be called at random points in initialization,
    * it is not safe to call sigsetmask() here, so I have to resort to the
-   * more drastic solution of temporarily turning off TF_LAUNCH
+   * more drastic solution of temporarily turning off except mask
    */
-  old_flags = me->tc_Flags;
-  me->tc_Flags &= ~TF_LAUNCH;
+  old_except = SetExcept(0, ~0);
 
   va_start(ap, msg);
 
@@ -63,8 +61,6 @@ void ix_panic(const char *msg, ...)
       CloseLibrary ((struct Library *) IntuitionBase);
    }
 
-  me->tc_Flags = old_flags;
+  SetExcept(old_except, ~0);
   va_end(ap);
 }
-
-

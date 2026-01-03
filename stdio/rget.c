@@ -47,6 +47,7 @@ static char rcsid[] = "$NetBSD: rget.c,v 1.4 1995/02/02 02:10:27 jtc Exp $";
 #include "ixemul.h"
 
 #include <stdio.h>
+#include "local.h"
 
 /*
  * Handle getc() when the buffer ran out:

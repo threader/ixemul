@@ -17,8 +17,8 @@
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#ifndef _SYS_IXNET_SYSCALL_H
-#define _SYS_IXNET_SYSCALL_H
+#ifndef _SYS_IXNET_SYSCALL_H_
+#define _SYS_IXNET_SYSCALL_H_
 
 #define SYSTEM_CALL(func, vec, args) NET_##func = vec,
 
@@ -27,4 +27,4 @@ enum _net_syscall_ {
 #undef SYSTEM_CALL
 };
 
-#endif /* _SYS_IX_SYSCALL_H */
+#endif /* _SYS_IX_SYSCALL_H_ */

@@ -17,6 +17,9 @@
  *      @(#)in_pcb.h    7.3 (Berkeley) 6/29/88
  */
 
+#ifndef _NETINET_IN_PCB_H_
+#define _NETINET_IN_PCB_H_
+
 /*
  * Common structure pcb for internet protocol implementation.
  * Here are stored pointers to local and foreign host table
@@ -47,3 +50,5 @@ struct inpcb {
 #ifdef _KERNEL
 struct  inpcb *in_pcblookup();
 #endif
+
+#endif /* _NETINET_IN_PCB_H_ */

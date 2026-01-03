@@ -63,6 +63,9 @@ getttynam(tty)
 	return (t);
 }
 
+static char *skip(register char *p);
+static char *value(register char *p);
+
 struct ttyent *
 getttyent()
 {
@@ -71,7 +74,6 @@ getttyent()
 	register char *p;
 #define MAXLINELENGTH   200
 	static char line[MAXLINELENGTH];
-	static char *skip(), *value();
 
 	if (!tf && !setttyent())
 		return (NULL);

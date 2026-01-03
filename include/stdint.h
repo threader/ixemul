@@ -91,13 +91,21 @@ typedef uint64_t uint_fast64_t;
 
 #define PTRDIFF_MIN INT32_MIN
 #define PTRDIFF_MAX INT32_MAX
-#define SIG_ATOMIC_MAX	2147483647
-#define SIG_ATOMIC_MIN	(-2147483647-1)         
 
 #define SIZE_MAX UINT32_MAX
 
+#if defined(__STDC_WANT_LIB_EXT1__) && __STDC_WANT_LIB_EXT1__ >= 1
+#define RSIZE_MAX (SIZE_MAX >> 1)
+#endif
+
+#define SIG_ATOMIC_MAX	2147483647
+#define SIG_ATOMIC_MIN	(-2147483647-1)
+
 #define WCHAR_MAX 0x7fffffff
 #define WCHAR_MIN (-WCHAR_MAX-1)
+
+#define WINT_MAX 2147483647
+#define WINT_MIN (-2147483647-1)
 
 #endif
 

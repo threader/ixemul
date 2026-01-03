@@ -892,7 +892,11 @@ const int               signable;
 			error(errstring);
 			return 0;
 	}
+#if 1 /* allow 24:00:00 needed by new tzdb files - Piru */
+	if (hh < 0 || hh > HOURSPERDAY || (hh == HOURSPERDAY && mm != 0 && ss != 0) ||
+#else
 	if (hh < 0 || hh >= HOURSPERDAY ||
+#endif
 		mm < 0 || mm >= MINSPERHOUR ||
 		ss < 0 || ss > SECSPERMIN) {
 			error(errstring);

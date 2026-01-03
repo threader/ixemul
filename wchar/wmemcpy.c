@@ -1,4 +1,5 @@
 #include <wchar.h>
+#include <string.h>
 
 wchar_t *wmemcpy(wchar_t *p, const wchar_t *q, size_t n)
 {

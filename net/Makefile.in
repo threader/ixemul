@@ -62,7 +62,7 @@ libnet.a:       $(OBJ)
 		$(RANLIB) $@
 
 clean:
-		rm -rf *baserel* morphos
+		rm -rf *baserel* *morphos*
 
 clobber:        clean
 		rm -f Makefile

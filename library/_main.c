@@ -1,7 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
- *  
+ *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
  *  License as published by the Free Software Foundation; either
@@ -53,11 +53,10 @@ char **get_global_environment(void)
   struct dirent *de;
   int num_env;
   char **cp, **env;
-  extern char __ixenvarc[12];
 
   /* now go for global variables */
-  
-  dp = (DIR *)syscall (SYS_opendir, __ixenvarc );
+
+  dp = (DIR *)syscall (SYS_opendir, "ENV:");
 
   if (dp == NULL)
     /* `panic!', no ENV: logical ! */
@@ -317,7 +316,7 @@ _main(char *aline, int alen, int (*main)(int, char **, char **))
   char                  **argv, **env;
   int                   argc;
   int                   exitcode;
- 
+
   KPRINTF (("entered __main()\n"));
   if (! me->pr_CLI)
     {
@@ -342,7 +341,7 @@ _main(char *aline, int alen, int (*main)(int, char **, char **))
       if (is_ixconfig(argv[0]))
 	return 10;
     }
- 
+
   env = __ix_get_environ ();
 
   /* this is not really the right thing to do, the user should call
@@ -383,7 +382,6 @@ _main(char *aline, int alen, int (*main)(int, char **, char **))
   }
   else
 #endif
-    
     exitcode = main (argc, argv, env);
 
   KPRINTF(("main returned: %ld\n", exitcode));

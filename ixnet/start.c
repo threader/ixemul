@@ -223,12 +223,12 @@ int (*funcTable[])() = {
 /* Hack: build that table in asm to avoid getting errors about
  * bad prototypes... */
 
-asm("
-	.globl      ppcFuncTable
-	.section    \".rodata\"
-	.align      2
-	.type       ppcFuncTable,@object
-ppcFuncTable:"
+asm("\n"
+"	.globl      ppcFuncTable\n"
+"	.section    \".rodata\"\n"
+"	.align      2\n"
+"	.type       ppcFuncTable,@object\n"
+"ppcFuncTable:\n"
 
 #define obsolete29 obsolete
 #define obsolete30 obsolete
@@ -272,8 +272,8 @@ ppcFuncTable:"
 #include <sys/ixnet_syscall.def>
 #undef SYSTEM_CALL
 
-"endppcFuncTable:
-	.size    ppcFuncTable,endppcFuncTable-ppcFuncTable
-");
+"endppcFuncTable:\n"
+"	.size    ppcFuncTable,endppcFuncTable-ppcFuncTable\n"
+);
 
 

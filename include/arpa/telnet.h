@@ -35,8 +35,8 @@
  *      @(#)telnet.h    8.1 (Berkeley) 6/2/93
  */
 
-#ifndef _TELNET_H_
-#define _TELNET_H_
+#ifndef _ARPA_TELNET_H_
+#define _ARPA_TELNET_H_
 
 /*
  * Definitions for the TELNET protocol.
@@ -319,4 +319,4 @@ extern char *enctype_names[];
 #define ENCTYPE_NAME_OK(x)      ((unsigned int)(x) < ENCTYPE_CNT)
 #define ENCTYPE_NAME(x)         enctype_names[x]
 
-#endif /* !_TELNET_H_ */
+#endif /* !_ARPA_TELNET_H_ */

@@ -33,8 +33,8 @@
  *      @(#)ftp.h       5.6 (Berkeley) 4/3/91
  */
 
-#ifndef _FTP_H_
-#define _FTP_H_
+#ifndef _ARPA_FTP_H_
+#define _ARPA_FTP_H_
 
 /* Definitions for FTP; see RFC-765. */
 
@@ -106,4 +106,4 @@ char *modenames[] =  {"0", "Stream", "Block", "Compressed" };
 
 #define BLK_BYTECOUNT   2       /* Bytes in this block */
 
-#endif /* !_FTP_H_ */
+#endif /* !_ARPA_FTP_H_ */

@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -12,13 +13,15 @@
  *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  *  Library General Public License for more details.
  *
- *  $Id: unlink.c,v 1.1.1.1 2005/03/15 15:57:08 laire Exp $
+ *  $Id: unlink.c,v 1.4 2020/04/05 16:49:49 piru Exp $
  */
 
 #define _KERNEL
 #include "ixemul.h"
 #include "kprintf.h"
 #include <string.h>
+#include <stdlib.h>
+#include <libgen.h>
 
 #if 0
 
@@ -105,10 +108,15 @@ unlink (char *name)
 char *ix_to_ados(char *, const char *);
 char *check_root(char *);
 
+static
+LONG try_deletefile(char *buf, int *err);
+
 int
 unlink (char *name)
 {
-  int err;
+  int err = 0;
+  char *tname;
+  BPTR dirlock;
   struct file *fp;
   struct stat st;
   usetup;
@@ -118,52 +126,60 @@ unlink (char *name)
 
   KPRINTF(("unlink(%s)\n", name));
 
-  /* we walk thru our filetab to see, whether WE have this file
-   * open, and set its unlink-flag, if not, return the error */
-  ix_lock_base();
-#if USE_DYNFILETAB
-  {
-    struct MinNode *node;
-    ForeachNode(&ix.ix_used_file_list, node)
+  strcpy(buf, name);
+  tname = dirname(buf);
+  omask = syscall (SYS_sigsetmask, ~0);
+  dirlock = __lock(tname, ACCESS_READ);
+  if (dirlock)
     {
-      fp = (void *) (node + 1);
-#else
-  for (fp = ix.ix_file_tab; fp < ix.ix_fileNFILE; fp++)
-#endif
-    if (fp->f_count && fp->f_name && !strcmp(fp->f_name, name))
-      {
-	fp->f_flags |= FUNLINK;
-	ix_unlock_base();
-	KPRINTF(("in file table\n"));
-	return 0;
-      }
+      int foundit = 0;
+      strcpy(buf, name);
+      tname = basename(buf);
+
+      /* we walk thru our filetab to see, whether WE have this file
+       * open, and set its unlink-flag and return success if so */
+      ix_lock_base();
+
 #if USE_DYNFILETAB
-    }
-  }
+      {
+        struct MinNode *node;
+        ForeachNode(&ix.ix_used_file_list, node)
+        {
+          fp = (void *) (node + 1);
+#else
+      for (fp = ix.ix_file_tab; fp < ix.ix_fileNFILE; fp++)
 #endif
-  ix_unlock_base();
+        if (fp->f_type == DTYPE_FILE && (fp->f_flags & FUNLINK) == 0 &&
+            fp->f_count && fp->f_parentlock && fp->f_name &&
+            !strcasecmp(fp->f_name, tname) && /* FIXME: support case sensitive fs */
+            SameLock(fp->f_parentlock, dirlock) == LOCK_SAME)
+          {
+            fp->f_flags |= FUNLINK;
+            foundit = 1;
+          }
+#if USE_DYNFILETAB
+        }
+      }
+#endif
+      ix_unlock_base();
+
+      UnLock(dirlock);
+
+      if (foundit)
+        {
+          syscall (SYS_sigsetmask, omask);
+          KPRINTF(("in file table\n"));
+          return 0;
+        }
+    }
 
   buf = ix_to_ados(buf, name);
 
   /* first try to normally delete the file, if we get an
    * 'delete_protected' error, we'll try another way out.. */
 
-  omask = syscall (SYS_sigsetmask, ~0);
-  res = DeleteFile(buf);
-  if (!res)
-    {
-      err = IoErr();
-      if (err == ERROR_OBJECT_NOT_FOUND)
-        {
-	  buf = check_root(buf);
-	  if (buf && *buf)
-	    {
-	      res = DeleteFile(buf);
-	      if (!res)
-		err = IoErr();
-	    }
-	}
-    }
+  res = try_deletefile(buf, &err);
+
   syscall (SYS_sigsetmask, omask);
 
   if (res)
@@ -180,7 +196,7 @@ unlink (char *name)
 	{
 	  KPRINTF(("retry\n"));
 	  omask = syscall (SYS_sigsetmask, ~0);
-	  res = DeleteFile(buf);
+	  res = try_deletefile(buf, &err);
 	  syscall (SYS_sigsetmask, omask);
 
 	  if (res)
@@ -199,6 +215,52 @@ unlink (char *name)
 
   KPRINTF(("success\n"));
   return 0;
+}
+
+static
+LONG try_deletefile(char *buf, int *err)
+{
+  LONG res = DeleteFile(buf);
+  if (!res)
+    {
+      *err = IoErr();
+      if (*err == ERROR_IS_SOFT_LINK)
+	{
+	  char *pathpos = PathPart(buf);
+	  if (pathpos != buf) /* There must be a dir component */
+	    {
+	      BPTR dirlock;
+	      char oldch = *pathpos;
+	      *pathpos = '\0';
+	      dirlock = Lock(buf, ACCESS_READ);
+	      if (dirlock)
+		{
+		  dirlock = CurrentDir(dirlock);
+		  *pathpos = oldch;
+		  res = DeleteFile(FilePart(buf));
+		  if (!res)
+		    *err = IoErr();
+		  UnLock(CurrentDir(dirlock));
+		}
+	    }
+	}
+      else if (*err == ERROR_OBJECT_NOT_FOUND)
+	{
+	  char *bufdup = strdup(buf);
+	  if (bufdup)
+	    {
+	      buf = check_root(bufdup);
+	      if (buf && *buf)
+		{
+		  res = DeleteFile(buf);
+		  if (!res)
+		    *err = IoErr();
+		}
+	      free(bufdup);
+	    }
+	}
+    }
+  return res;
 }
 
 #endif

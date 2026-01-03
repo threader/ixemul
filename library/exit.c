@@ -38,28 +38,36 @@
 
 #define __atexit (u.u_atexit)  /* points to head of LIFO stack */
 
+void exit2(int retval) __attribute__((noreturn));
+
 void exit2(int retval)
 {
   usetup;
-  if (u.u_parent_userdata)
-  {
-	  ix_panic("cant exit Childtask.Task is stop forever");
-      Wait(0);
-  }
+
   KPRINTF(("exit2(%ld)\n", retval));
 
   /* ignore all signals from now on, as I don't think allowing signalling
      while running an exit-handler is such a good idea */
   u.p_sigignore = u.p_sigmask = ~0;
 
+#ifdef NATIVE_MORPHOS
+  /* If running modern exec call the TLS destructors (if any) before doing
+     any other cleanup. This ensures that calling free() etc will still work
+     right. - Piru */
+  if (LIB_MINVER(&SysBase->LibNode, 51, 46))
+    {
+      TLSCallDestructors(NULL);
+    }
+#endif
+
   while (__atexit)
     {
+      void *freeptr;
       while (__atexit->ind)
 	{
 #ifndef NATIVE_MORPHOS
 	  if (u.u_a4)
 	    asm volatile ("movel %0, a4" : : "g" (u.u_a4));
-	
 	  __atexit->fns[--__atexit->ind] ();
 #else
 	  if (u.u_is_ppc && u.u_r13)
@@ -76,11 +84,13 @@ void exit2(int retval)
 	    __atexit->fns[__atexit->ind].fn(); }
 #endif
 	}
+      freeptr = __atexit;
       __atexit = __atexit->next;
+      syscall (SYS_free, freeptr);
     }
 
   KPRINTF(("longjmp\n"));
-  Delay(25); // wait 0.5 sec soall tasks are quit
+
   u.p_xstat = retval;
   _longjmp (u.u_jmp_buf, 1);
 }
@@ -88,7 +98,35 @@ void exit2(int retval)
 void exit (int retval)
 {
   usetup;
- 
+  const char *name = NULL;
+
+  /* ignore all signals from now on */
+  u.p_sigignore = u.p_sigmask = ~0;
+
+  switch (u.u_threadtype)
+    {
+      case IX_TT_VFORK:
+	name = "vfork";
+	break;
+      case IX_TT_ASYNCH:
+	name = "asynchron";
+	break;
+    }
+  if (name)
+    {
+#if 0
+      ix_panic("The application attempted to call exit() from\n"
+               "%s thread. A stack trace will be generated.", name);
+      DumpTaskState(SysBase->ThisTask);
+#else
+      ix_panic("The application attempted to call exit() from\n"
+               "%s thread. The thread is suspended.", name);
+      DumpTaskState(SysBase->ThisTask);
+      for (;;)
+	Wait(SIGF_DOS);
+#endif
+    }
+
   if (u.u_ixnetbase)
     netcall(NET_shutdown_inet_daemon);
   exit2(W_EXITCODE(retval, 0));
@@ -101,6 +139,21 @@ _exit (int retcode)
 
   /* ignore all signals from now on */
   u.p_sigignore = u.p_sigmask = ~0;
+
+  /* 2021-02-21: Change of behavior
+   *
+   * There is no benefit in leaking system resources in case the main app
+   * calls _exit() directly. So avoid this by magically turning the call
+   * into an exit() instead. - Piru
+   */
+  if (u.u_threadtype == IX_TT_NORMAL)
+    {
+      if (u.u_ixnetbase)
+        netcall(NET_shutdown_inet_daemon);
+      exit2(W_EXITCODE(retcode, 0));
+      /* not reached */
+    }
+
   u.p_xstat = W_EXITCODE(retcode, 0);
   _longjmp (u.u_jmp_buf, 1);
 }

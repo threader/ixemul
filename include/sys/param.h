@@ -33,8 +33,8 @@
  *      @(#)param.h     7.23 (Berkeley) 5/6/91
  */
 
-#ifndef SYS_PARAM_H
-#define SYS_PARAM_H
+#ifndef _SYS_PARAM_H_
+#define _SYS_PARAM_H_
 
 #if 0
 #define BSD     199103          /* March, 1991 system version (year & month) */
@@ -61,13 +61,13 @@
 
 #define MAXCOMLEN       16              /* max command name remembered */
 #define MAXINTERP       32              /* max interpreter file name length */
-#define MAXLOGNAME      12              /* max login name length */
+#define MAXLOGNAME      LOGIN_NAME_MAX  /* max login name length */
 #define MAXUPRC         CHILD_MAX       /* max simultaneous processes */
 #define NCARGS          ARG_MAX         /* max bytes for an exec function */
 #define NGROUPS         NGROUPS_MAX     /* max number groups */
 #define NOFILE          OPEN_MAX        /* max open files per process */
 #define NOGROUP         65535           /* marker for empty group set member */
-#define MAXHOSTNAMELEN  256             /* max hostname size */
+#define MAXHOSTNAMELEN  HOST_NAME_MAX   /* max hostname size */
 
 /* More types and definitions used throughout the kernel. */
 #ifdef _KERNEL
@@ -219,4 +219,4 @@
 #define FSHIFT  11              /* bits to right of fixed binary point */
 #define FSCALE  (1<<FSHIFT)
 
-#endif
+#endif /* _SYS_PARAM_H_ */

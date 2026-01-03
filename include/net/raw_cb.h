@@ -17,6 +17,9 @@
  *      @(#)raw_cb.h    7.4 (Berkeley) 2/17/89
  */
 
+#ifndef _NET_RAW_CB_H_
+#define _NET_RAW_CB_H_
+
 /*
  * Raw protocol interface control block.  Used
  * to tie a socket to the generic raw interface.
@@ -63,4 +66,6 @@ struct raw_header {
 
 #ifdef _KERNEL
 struct rawcb rawcb;                     /* head of list */
-#endif
+#endif /* _KERNEL */
+
+#endif /* _NET_RAW_CB_H_ */

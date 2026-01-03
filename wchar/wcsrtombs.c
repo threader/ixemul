@@ -1,75 +1,54 @@
 #define _KERNEL
 #include "ixemul.h"
+#include <stdlib.h>
 #include <wchar.h>
-#include <stddef.h>
 #include <errno.h>
 
-
-size_t wcsrtombs(char *p, const wchar_t **sp, size_t n, mbstate_t *ps)
+size_t wcsrtombs(char *dest, const wchar_t **src, size_t len, mbstate_t *ps)
 {
 	usetup;
-	const wchar_t* s = *sp;
-	size_t r = 0;
 
-	while (n)
+	wchar_t c;
+	char buf[MB_CUR_MAX];
+	size_t cur;
+	wchar_t *srcptr;
+
+	if(!src || !*src)
 	{
-		wchar_t c = *s;
-
-		if (c & ~0x1fffff)
-		{
-			r = -1;
-			errno = EILSEQ;
-			break;
-		}
-		else if (c & ~0xffff)
-		{
-			if (n < 4)
-				break;
-			*p++ = 0xf0 | ((c >> 18) & 0x07);
-			*p++ = 0x80 | ((c >> 12) & 0x3f);
-			*p++ = 0x80 | ((c >> 6) & 0x3f);
-			*p++ = 0x80 | (c & 0x3f);
-			n -= 4;
-			r += 4;
-		}
-		else if (c & ~0x7ff)
-		{
-			if (n < 3)
-				break;
-			*p++ = 0xe0 | ((c >> 12) & 0x0f);
-			*p++ = 0x80 | ((c >> 6) & 0x3f);
-			*p++ = 0x80 | (c & 0x3f);
-			n -= 3;
-			r += 3;
-		}
-		else if (c & ~0x7f)
-		{
-			if (n < 2)
-				break;
-			*p++ = 0xc0 | ((c >> 6) & 0x1f);
-			*p++ = 0x80 | (c & 0x3f);
-			n -= 2;
-			r += 2;
-		}
-		else
-		{
-			*p++ = c;
-			--n;
-			++r;
-		}
-
-		++s;
-
-		if (c == 0)
-		{
-			--r;
-			if (p)
-				s = NULL;
-			break;
-		}
+		errno = EINVAL;
+		return -1;
 	}
 
-	*sp = s;
+	srcptr = *src;
+	for(cur = 0; (c = *srcptr); srcptr++)
+	{
+		size_t n;
+		char* s = dest && len-cur >= MB_CUR_MAX ? dest+cur : buf;
+		n = wcrtomb(s, c, ps);
 
-	return r;
+		if(n == (size_t) -1)
+			return -1;
+		if(dest && s == buf)
+		{
+			/* check if we fit */
+			if(len < n)
+			{
+				*src = srcptr;
+				return cur;
+			}
+
+			memcpy(dest + cur, buf, n);
+		}
+
+		cur += n;
+	}
+
+	if(dest && len > cur)
+		dest[cur] = '\0';
+
+	if(dest)
+		*src = srcptr;
+
+	return cur;
 }
+

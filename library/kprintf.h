@@ -14,14 +14,14 @@
 
 #ifndef __KPRINTF_H__
 #define __KPRINTF_H__
-//#define DEBUG_VERSION
+
 #ifdef DEBUG_VERSION
 
 #ifdef NATIVE_MORPHOS
 #define KPrintF dprintf
 #endif
 
-#include <proto/exec___.h>
+#include <proto/exec.h>
 #include <exec/execbase.h>
 
 extern void KPrintF(char *, ...);

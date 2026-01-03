@@ -45,6 +45,7 @@
 #include <sys/types.h>
 #endif
 
+__BEGIN_DECLS
 #if !defined(_ANSI_SOURCE) && !defined(_POSIX_SOURCE)
 extern __const char *__const sys_signame[];
 #ifdef _KERNEL
@@ -54,7 +55,6 @@ extern const char *const sys_siglist[];
 #endif
 #endif
 
-__BEGIN_DECLS
 int     raise __P((int));
 #ifndef _ANSI_SOURCE
 int     kill __P((pid_t, int));
@@ -68,50 +68,18 @@ int     sigpending __P((sigset_t *));
 int     sigprocmask __P((int, const sigset_t *, sigset_t *));
 int     sigsuspend __P((const sigset_t *));
 
-#if defined(__GNUC__) && defined(__STDC__)
-extern __inline int sigaddset(sigset_t *set, int signo) {
-	extern int errno;
-
-	if (signo <= 0 || signo >= _NSIG) {
-		errno = 22;                     /* EINVAL */
-		return -1;
-	}
-	*set |= (1 << ((signo)-1));             /* sigmask(signo) */
-	return (0);
-}
-
-extern __inline int sigdelset(sigset_t *set, int signo) {
-	extern int errno;
-
-	if (signo <= 0 || signo >= _NSIG) {
-		errno = 22;                     /* EINVAL */
-		return -1;
-	}
-	*set &= ~(1 << ((signo)-1));            /* sigmask(signo) */
-	return (0);
-}
-
-extern __inline int sigismember(const sigset_t *set, int signo) {
-	extern int errno;
-
-	if (signo <= 0 || signo >= _NSIG) {
-		errno = 22;                     /* EINVAL */
-		return -1;
-	}
-	return ((*set & (1 << ((signo)-1))) != 0);
-}
-#endif
-
-/* List definitions after function declarations, or Reiser cpp gets upset. */
-#define sigemptyset(set)        (*(set) = 0, 0)
-#define sigfillset(set)         (*(set) = ~(sigset_t)0, 0)
+int     sigaddset __P((sigset_t *set, int signo));
+int     sigdelset __P((sigset_t *set, int signo));
+int     sigismember __P((const sigset_t *set, int signo));
+int     sigemptyset __P((sigset_t *mask));
+int     sigfillset __P((sigset_t *mask));
 
 #ifndef _POSIX_SOURCE
 int     killpg __P((pid_t, int));
 int     sigblock __P((int));
 int     siginterrupt __P((int, int));
 int     sigpause __P((int));
-void volatile   sigreturn __P((struct sigcontext *));
+void    sigreturn __P((struct sigcontext *));
 int     sigsetmask __P((int));
 int     sigstack __P((const struct sigstack *, struct sigstack *));
 int     sigvec __P((int, struct sigvec *, struct sigvec *));

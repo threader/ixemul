@@ -16,7 +16,7 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: __load_seg.c,v 1.2 2007/03/19 17:40:09 piru Exp $
+ *  $Id: __load_seg.c,v 1.4 2012/04/15 23:56:13 jacadcaps Exp $
  */
 
 /* This module implements:
@@ -34,6 +34,11 @@
 
 #include <ctype.h>
 #include <string.h>
+#include <libgen.h>
+#include <stdlib.h>
+#include <paths.h>
+#include <errno.h>
+#include <unistd.h>
 
 /* 2.0 support */
 #include <utility/tagitem.h>
@@ -44,17 +49,6 @@ extern char *ix_to_ados(char *buf, const char *name);
 extern char *check_root(char *);
 
 static struct my_seg *load_seg_or_script (BPTR lock, const char *name, const char *adosname, char **args, const char *progname);
-
-char *basename(char *tmp)
-{
-  char *cp = rindex (tmp, '/');
-
-  if (cp)
-    return cp + 1;
-  if ((cp = index (tmp, ':')))
-    return cp + 1;
-  return tmp;
-}
 
 /* dirlock(name) -> lock on that filename's directory */
 static BPTR
@@ -329,6 +323,88 @@ __load_seg (char *name, char **args)
 
 trypath:
   /* so the command is not directly addressable, but perhaps it's in our PATH? */
+#if 1
+	/* jDc: er wtf? use PATH, not the CLI path - these aren't the same thing */
+	{
+		register int lp, ln;
+		register char *p;
+		char *cur, *path, pbuf[MAXPATHLEN + 4];
+
+		/* Get the path we're searching. */
+		if (!(path = getenv("PATH")))
+			path = _PATH_DEFPATH;
+		cur = path = strdup(path);
+
+		/* NOTE: strsep is documented to handle a NULL at the given address */
+		while ((p = strsep(&cur, ",:")))
+		{
+			char *apath, *apbuf;
+			BPTR lock;
+			
+			/*
+			 * It's a SHELL path -- double, leading and trailing colons
+			 * mean the current directory.
+			 */
+			if (!*p) {
+				p = ".";
+				lp = 1;
+			} else
+				lp = strlen(p);
+			ln = strlen(name);
+
+			/*
+			 * If the path is too long complain.  This is a possible
+			 * security issue; given a way to make the path too long
+			 * the user may execute the wrong program.
+			 */
+			if (lp + ln + 2 > sizeof(pbuf)) {
+				syscall(SYS_write, STDERR_FILENO, "execvp: ", 8);
+				syscall(SYS_write, STDERR_FILENO, p, lp);
+				syscall(SYS_write, STDERR_FILENO, ": path too long\n", 16);
+				continue;
+			}
+			
+			bcopy(p, pbuf, lp);
+			pbuf[lp] = '/';
+			pbuf[lp + 1] = 0;
+			
+			/* convert the path to amigados and try locking it */
+			apbuf = malloc(strlen(pbuf) + 4);
+			if (apbuf)
+			{
+				apath = ix_to_ados(apbuf, pbuf);
+				
+				lock = Lock(apath, ACCESS_READ);
+				if (lock)
+				{
+					if (NameFromLock(lock, pbuf, sizeof (pbuf)) && AddPart(pbuf, name, sizeof (pbuf)))
+					{
+						seg = load_seg_or_script (lock, name, name, args, pbuf);
+					}
+					else
+					{
+						errno = ENOENT;
+					}
+					UnLock(lock);
+					
+					if (seg)
+						break;
+						
+					if (errno != ENOENT)
+					{
+						free(apbuf);
+						free(path);
+						return 0;
+					}
+				}
+				
+				free(apbuf);
+			}
+		}
+		
+		if (path) free(path);
+	}
+#else
   {
     struct Process *me = (struct Process *)SysBase->ThisTask;
     struct CommandLineInterface *cli;
@@ -349,6 +425,7 @@ trypath:
 	    if (NameFromLock(lock_list->lock, progname, MAXPATHLEN) &&
 		AddPart(progname, name, MAXPATHLEN))
 	      {
+	   dprintf("__load_seg: look in %s\n", progname);
 		seg = load_seg_or_script (lock_list->lock, name, name, args, progname);
 	      }
 	    else
@@ -360,6 +437,7 @@ trypath:
 	  }
       }
   }
+#endif
 
   if (seg)
     return (BPTR *)&seg->segment;

@@ -39,6 +39,9 @@
  *      - Initial distribution.
  */
 
+#ifndef _NET_SLCOMPRESS_H_
+#define _NET_SLCOMPRESS_H_
+
 #define MAX_STATES 16           /* must be > 2 and < 256 */
 #define MAX_HDR MLEN            /* XXX 4bsd-ism: should really be 128 */
 
@@ -155,3 +158,5 @@ extern void sl_compress_init(/* struct slcompress * */);
 extern u_char sl_compress_tcp(/* struct mbuf *, struct ip *,
 				struct slcompress *, int compress_cid_flag */);
 extern int sl_uncompress_tcp(/* u_char **, int,  u_char, struct slcompress * */);
+
+#endif /* _NET_SLCOMPRESS_H_ */

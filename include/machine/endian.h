@@ -33,6 +33,9 @@
  *      @(#)endian.h    7.7 (Berkeley) 4/3/91
  */
 
+#ifndef _MACHINE_ENDIAN_H_
+#define _MACHINE_ENDIAN_H_
+
 /*
  * Definitions for byte order, according to byte significance from low
  * address to high.
@@ -75,3 +78,5 @@ __END_DECLS
 #define HTONL(x)        (x) = htonl((u_long)x)
 #define HTONS(x)        (x) = htons((u_short)x)
 #endif
+
+#endif /* _MACHINE_ENDIAN_H_ */

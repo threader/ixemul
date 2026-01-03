@@ -1,5 +1,5 @@
-#ifndef _UNIX_SOCKET_H_
-#define _UNIX_SOCKET_H_
+#ifndef _SYS_UNIX_SOCKET_H_
+#define _SYS_UNIX_SOCKET_H_
 
 /*
  *  This file is part of ixemul.library for the Amiga.
@@ -61,4 +61,4 @@ struct unix_socket {
 /* accept() accepted the request */
 #define UNS_ACCEPTED    (2)
 
-#endif
+#endif /* _SYS_UNIX_SOCKET_H_ */

@@ -40,17 +40,19 @@ get_atexit_table()
 	usetup;
 	register struct atexit *p;
 
-	if ((p = __atexit) == 0)
+	if ((p = __atexit) == NULL)
 	  {
 	    /* don't need a static table anymore, since OpenLibrary() comes
 	     * before ix_startup() */
 	    __atexit = p = (struct atexit *) syscall (SYS_malloc, sizeof (*p));
+	    if (p == NULL)
+	      return NULL;
 	    bzero (p, sizeof (*p));
 	  }
 
 	if (p->ind >= ATEXIT_SIZE) {
 		if ((p = (struct atexit *) syscall (SYS_malloc, sizeof(*p))) == NULL)
-			return (NULL);
+			return NULL;
 #if 0
 		/* this was in the original source */
 		__atexit->next = p;

@@ -56,9 +56,7 @@ LIB =           libstdlib.a
 .c.o:
 		$(CC) $(ALL_CFLAGS) -c $< -o $@
 
-A4_SRC =        bsearch.c heapsort.c qsort.c 
-
-OPTI0 =			execve.c
+A4_SRC =        bsearch.c heapsort.c qsort.c execve.c
 
 SRC =           $(filter-out $(A4_SRC),$(notdir $(wildcard $(srcdir)/*.c)))
 
@@ -83,7 +81,6 @@ else
 OBJS= $(SRC:.c=.o)
 A4_OBJS= $(A4_SRC:.c=.o)
 
-
 $(LIB):         $(OBJS) $(A4_OBJS)
 		rm -f $@
 		$(AR) rv $@ $^
@@ -91,9 +88,6 @@ $(LIB):         $(OBJS) $(A4_OBJS)
 
 $(A4_OBJS): %.o: %.c
 		$(CC) $(ALL_CFLAGS) $(FIXED_A4) -c $< -o $@
-
-execve.o: execve.c
-		$(CC) $(ALL_CFLAGS) -O1 -c $< -o $@
 
 endif
 

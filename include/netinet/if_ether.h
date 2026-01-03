@@ -17,6 +17,9 @@
  *      @(#)if_ether.h  7.3 (Berkeley) 6/29/88
  */
 
+#ifndef _NETINET_IF_ETHER_H_
+#define _NETINET_IF_ETHER_H_
+
 /*
  * Structure of a 10Mb/s Ethernet header.
  */
@@ -89,3 +92,5 @@ u_char etherbroadcastaddr[6];
 struct  arptab *arptnew();
 char *ether_sprintf();
 #endif
+
+#endif /* _NETINET_IF_ETHER_H_ */

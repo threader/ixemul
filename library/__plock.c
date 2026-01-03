@@ -98,6 +98,25 @@ int is_pseudoterminal(const char *name)
   return 0;
 }
 
+#if USE_BPF
+int
+chk_berkeleypacketfilter(const char *name)
+{
+    if (strncmp(name, "/dev/bpf", 8) != 0)
+	return -1;
+
+    name += 8;
+
+    if (!(name[0] >= '0' && name[0] <= '9' && (name[1] == 0 || (name[0] >= '1' && name[1] >= '0' && name[1] <= '9' && name[2] == 0))))
+	return -1;
+
+    if (name[1])
+	return (name[0] - '0') * 10 + name[1] - '0';
+    else
+	return name[0] - '0';
+}
+#endif
+
 #if 0
 
 BPTR
@@ -161,7 +180,11 @@ static void resolve_name(struct lockinfo *info, int (*last_func)(), void *last_a
     if (!dp)
     {
       if (!strcasecmp(name, "nil:") || !strcasecmp(name, "/nil") ||
-	  !strcmp(name, "/dev/null") || !strcmp(name, "dev:null"))
+	  !strcmp(name, "/dev/null") || !strcmp(name, "dev:null")
+#if USE_BPF
+	 || chk_berkeleypacketfilter(name) > -1
+#endif
+	 )
 	{
 	  SetIoErr(4242); /* special special ;-) */
 	  return;

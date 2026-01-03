@@ -112,6 +112,9 @@ typedef struct _stack {
  * the simple sort as soon as possible.  Takes linear time relative to
  * the number of bytes in the strings.
  */
+static void
+shellsort(register const u_char **p, register int indx, register int nmemb, const register u_char *tr);
+
 int radixsort(const unsigned char **l1, int nmemb, const unsigned char *tab,
 	      unsigned endbyte)
 {
@@ -123,7 +126,6 @@ int radixsort(const unsigned char **l1, int nmemb, const unsigned char *tab,
 	CONTEXT *stack, *stackp;
 	int c[NBUCKETS + 1], max;
 	u_char ltab[NBUCKETS];
-	static void shellsort();
 
 	if (nmemb <= 1)
 		return(0);
@@ -256,11 +258,10 @@ int radixsort(const unsigned char **l1, int nmemb, const unsigned char *tab,
  * formula (8), page 95.  Roughly O(N^3/2).
  */
 static void
-shellsort(p, indx, nmemb, tr)
-	register u_char **p, *tr;
-	register int indx, nmemb;
+shellsort(const register u_char **p, register int indx, register int nmemb, const register u_char *tr)
 {
-	register u_char ch, *s1, *s2;
+	register u_char ch;
+	register const u_char *s1, *s2;
 	register int incr, *incrp, t1, t2;
 
 	for (incrp = __rsshell_increments; (incr = *incrp++); )

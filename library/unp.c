@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1996 by Hans Verkuil
+ *  Copyright (C) 2020-2022 by Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -20,9 +21,10 @@
 /*
    Missing features:
 
-   datagram support
-   setsockopt/getsockopt are dummy functions
+   SOCK_DGRAM
+   SOCK_SEQPACKET
    no timeout while connecting
+   sendmsg(), recvmsg() ancillary data
 
 */
 
@@ -78,7 +80,7 @@ add_unix_name(const char *path, int queue_size)
 {
   struct ix_unix_name *un = kmalloc(sizeof(struct ix_unix_name));
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
   if (un == NULL)
     errno_return(ENOMEM, NULL);
 
@@ -170,7 +172,7 @@ static void close_stream(struct file *f, int read_stream, int from_close)
   struct unix_socket *us = f->f_sock;
   int to_server;
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
   if (us == NULL)
     return;
   to_server = (us->server != f) ? !read_stream : read_stream;
@@ -226,7 +228,7 @@ int unp_socket(int domain, int type, int protocol, struct unix_socket *sock)
   struct file *fp;
   struct unix_socket *us;
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
   if (type != SOCK_STREAM || protocol != 0)
     errno_return(EPROTONOSUPPORT, -1);
 
@@ -262,10 +264,53 @@ int unp_socket(int domain, int type, int protocol, struct unix_socket *sock)
   return fd;
 }
 
+int unp_socketpair(int domain, int type, int protocol, int sv[2])
+{
+  usetup;
+  struct unix_socket *client;
+  int sock0, sock1;
+
+  if (type != SOCK_STREAM || protocol != 0)
+    errno_return(EPROTONOSUPPORT, -1);
+
+  if (sv == NULL)
+    errno_return(EFAULT, -1);
+
+  sock0 = unp_socket(PF_UNIX, SOCK_STREAM, 0, NULL);
+  if (sock0 == -1)
+    return -1;
+  client = u.u_ofile[sock0]->f_sock;
+
+  /* Set up stream buffers similar to connect */
+  client->to_server   = init_stream();
+  client->from_server = init_stream();
+  if (!client->to_server || !client->from_server)
+    {
+      unp_close(u.u_ofile[sock0]);
+      errno_return(ENOMEM, -1);
+    }
+
+  /* Simulate accept */
+  sock1 = unp_socket(PF_UNIX, SOCK_STREAM, 0, client);
+  if (sock1 == -1)
+    {
+      int err = errno;
+      unp_close(u.u_ofile[sock0]);
+      errno_return(err, -1);
+    }
+  client->server = u.u_ofile[sock1];
+  client->state = UNS_ACCEPTED;
+
+  /* Note: only modify sv[] on success */
+  sv[0] = sock0;
+  sv[1] = sock1;
+
+  return 0;
+}
+
 int unp_bind(int s, const struct sockaddr *name, int namelen)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *fp = u.u_ofile[s];
   struct ix_unix_name *un;
   int tmp;
@@ -291,13 +336,12 @@ int unp_bind(int s, const struct sockaddr *name, int namelen)
 int unp_listen(int s, int backlog)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *fp = u.u_ofile[s];
   struct unix_socket *us = fp->f_sock;
 
   if (!us->path[0] || us->unix_name || us->to_server || us->from_server)
     errno_return(EOPNOTSUPP, -1);
-  
+
   ix_lock_base();
   us->unix_name = add_unix_name(us->path, backlog);
   ix_unlock_base();
@@ -307,7 +351,6 @@ int unp_listen(int s, int backlog)
 int unp_accept(int s, struct sockaddr *name, int *namelen)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *f = u.u_ofile[s];
   struct unix_socket *client = NULL;
   struct ix_unix_name *un = f->f_sock->unix_name;
@@ -377,7 +420,6 @@ error:
 int unp_connect(int s, const struct sockaddr *name, int namelen)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *f = u.u_ofile[s];
   struct unix_socket *us = f->f_sock;
   struct ix_unix_name *un;
@@ -423,11 +465,11 @@ int unp_connect(int s, const struct sockaddr *name, int namelen)
   if (state != UNS_ACCEPTED && state != UNS_ERROR)
     do {
       sleep_rc = ix_sleep((caddr_t)us, "connect");
-      state = us->state;
       Permit ();
       if (sleep_rc < 0)
 	setrun (SysBase->ThisTask);
       Forbid ();
+      state = us->state;
     } while (sleep_rc < 0 || (state != UNS_ERROR && state != UNS_ACCEPTED));
   Permit();
 
@@ -444,25 +486,202 @@ int unp_connect(int s, const struct sockaddr *name, int namelen)
 int unp_send(int s, const void *buf, int len, int flags)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   if (flags)
     errno_return(EOPNOTSUPP, -1);
   return unp_write(u.u_ofile[s], buf, len);
 }
 
+int unp_sendto(int s, const void *buf, int len, int flags, const struct sockaddr *to, int tolen)
+{
+  usetup;
+  struct file *f = u.u_ofile[s];
+  struct unix_socket *us = f->f_sock;
+
+  // TODO: modify when adding support for SOCK_DGRAM
+
+  if (us->state != UNS_ACCEPTED)
+    errno_return(ENOTCONN, -1);
+
+  if (to != NULL || tolen != 0)
+    errno_return(EISCONN, -1);
+
+  return unp_send(s, buf, len, flags);
+}
+
+int unp_sendmsg(int s, const struct msghdr *msg, int flags)
+{
+  usetup;
+  const struct file *f = u.u_ofile[s];
+  const struct unix_socket *us = f->f_sock;
+  struct iovec *iov;
+  int total;
+  int i;
+
+  // TODO: modify when adding support for SOCK_DGRAM
+
+  if (us->state != UNS_ACCEPTED)
+    errno_return(ENOTCONN, -1);
+
+  if (msg == NULL)
+    errno_return(EFAULT, -1);
+
+  if (msg->msg_flags)
+    errno_return(EOPNOTSUPP, -1);
+
+  if (msg->msg_name != NULL || msg->msg_namelen != 0)
+    errno_return(EISCONN, -1);
+
+  // Doesn't support ancillary data
+  if (msg->msg_control || msg->msg_controllen)
+    errno_return(EOPNOTSUPP, -1);
+
+  total = 0;
+  for (i = 0, iov = msg->msg_iov; i < msg->msg_iovlen; i++, iov++)
+  {
+    if (iov->iov_base == NULL)
+      errno_return(EFAULT, -1);
+    if (iov->iov_len < 0)
+      errno_return(EINVAL, -1);
+    if ((total += iov->iov_len) < 0)
+      errno_return(EINVAL, -1);
+  }
+
+  total = 0;
+  for (i = 0, iov = msg->msg_iov; i < msg->msg_iovlen; i++, iov++)
+  {
+    const char *ptr = iov->iov_base;
+    size_t len = iov->iov_len;
+    while (len)
+    {
+      int rc = unp_send(s, ptr, len, flags);
+      if (rc == -1)
+        return -1;
+      if (rc == 0)
+        goto out;
+      total += rc;
+      ptr += rc;
+      len -= rc;
+    }
+  }
+  out:
+  return total;
+}
+
 int unp_recv(int s, void *buf, int len, int flags)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   if (flags)
     errno_return(EOPNOTSUPP, -1);
   return unp_read(u.u_ofile[s], buf, len);
 }
 
+static
+void fillfrom(const struct unix_socket *us, struct sockaddr *from, int *fromlen)
+{
+  struct sockaddr_un *sa = (struct sockaddr_un *)from;
+  int avail = *fromlen >= 0 ? *fromlen : 0;
+
+  *fromlen = 3 + strlen(us->path);
+
+  switch (avail)
+  {
+    default:
+      {
+	int actual = strlen(us->path);
+	actual = avail < actual ? avail : actual;
+	memcpy(sa->sun_path, us->path, actual);
+	if (actual < avail)
+	  sa->sun_path[actual] = '\0';
+      }
+      /* fall thru */
+    case 2:
+      sa->sun_family = AF_UNIX;
+      /* fall thru */
+    case 1:
+      sa->sun_len = *fromlen;
+      break;
+    case 0:
+      break;
+  }
+}
+
+int unp_recvfrom(int s, void *buf, int len, int flags, struct sockaddr *from, int *fromlen)
+{
+  usetup;
+  const struct file *f = u.u_ofile[s];
+  const struct unix_socket *us = f->f_sock;
+
+  // TODO: modify when adding support for SOCK_DGRAM
+
+  if (us->state != UNS_ACCEPTED)
+    errno_return(ENOTCONN, -1);
+
+  if (from != NULL && fromlen != NULL)
+    fillfrom(us, from, fromlen);
+
+  return unp_recv(s, buf, len, flags);
+}
+
+int unp_recvmsg(int s, struct msghdr *msg, int flags)
+{
+  usetup;
+  const struct file *f = u.u_ofile[s];
+  const struct unix_socket *us = f->f_sock;
+  struct iovec *iov;
+  int total;
+  int i;
+
+  // TODO: modify when adding support for SOCK_DGRAM
+
+  if (us->state != UNS_ACCEPTED)
+    errno_return(ENOTCONN, -1);
+
+  if (msg == NULL)
+    errno_return(EFAULT, -1);
+
+  total = 0;
+  for (i = 0, iov = msg->msg_iov; i < msg->msg_iovlen; i++, iov++)
+  {
+    if (iov->iov_base == NULL)
+      errno_return(EFAULT, -1);
+    if (iov->iov_len < 0)
+      errno_return(EINVAL, -1);
+    if ((total += iov->iov_len) < 0)
+      errno_return(EINVAL, -1);
+  }
+
+  total = 0;
+  for (i = 0, iov = msg->msg_iov; i < msg->msg_iovlen; i++, iov++)
+  {
+    char *ptr = iov->iov_base;
+    size_t len = iov->iov_len;
+    while (len)
+    {
+      int rc = unp_recv(s, ptr, len, flags);
+      if (rc == -1)
+        return -1;
+      if (rc == 0)
+        goto out;
+      total += rc;
+      ptr += rc;
+      len -= rc;
+    }
+  }
+  out:
+
+  if (msg->msg_name)
+    fillfrom(us, (struct sockaddr *) msg->msg_name, &msg->msg_namelen);
+
+  msg->msg_flags = 0;
+  // Doesn't support ancillary data
+  msg->msg_controllen = 0;
+
+  return total;
+}
+
 int unp_shutdown(int s, int how)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *f = u.u_ofile[s];
 
   ix_lock_base();
@@ -485,19 +704,82 @@ int unp_shutdown(int s, int how)
 
 int unp_setsockopt(int s, int level, int name, const void *val, int valsize)
 {
+  usetup;
+  struct file *f = u.u_ofile[s];
+
+  if (level != SOL_SOCKET)
+    errno_return(ENOPROTOOPT, -1);
+
+  switch (name)
+  {
+    case SO_DEBUG:
+      break;
+    default:
+      errno_return(ENOPROTOOPT, -1);
+  }
+
+  if (val == NULL)
+    errno_return(EFAULT, -1);
+
+  if (valsize < sizeof(int))
+    errno_return(EINVAL, -1);
+
+  switch (name)
+  {
+    case SO_DEBUG:
+      if (*(const int *)val)
+        f->f_stb_dirty |= FSDF_DEBUG;
+      else
+        f->f_stb_dirty &= ~FSDF_DEBUG;
+      break;
+  }
+
   return 0;
 }
 
 int unp_getsockopt(int s, int level, int name, void *val, int *valsize)
 {
-  *valsize = 0;
+  usetup;
+  const struct file *f = u.u_ofile[s];
+
+  if (level != SOL_SOCKET)
+    errno_return(ENOPROTOOPT, -1);
+
+  switch (name)
+  {
+    case SO_DEBUG:
+    case SO_TYPE:
+      break;
+    default:
+      errno_return(ENOPROTOOPT, -1);
+  }
+
+  if (valsize == NULL || val == NULL)
+    errno_return(EFAULT, -1);
+
+  if (*valsize < sizeof(int))
+    errno_return(EINVAL, -1);
+
+  switch (name)
+  {
+    case SO_DEBUG:
+      *(int *) val = (f->f_stb_dirty & FSDF_DEBUG) ? 1 : 0;
+      *valsize = sizeof(int);
+      break;
+
+    case SO_TYPE:
+      // TODO: modify when adding support for SOCK_DGRAM
+      *(int *) val = SOCK_STREAM;
+      *valsize = sizeof(int);
+      break;
+  }
+
   return 0;
 }
 
 int unp_getsockname(int s, struct sockaddr *asa, int *alen)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   struct file *f = u.u_ofile[s];
   struct sockaddr_un *un = (struct sockaddr_un *)asa;
 
@@ -516,7 +798,6 @@ int
 stream_read (struct file *f, char *buf, int len)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   int omask = syscall (SYS_sigsetmask, ~0);
   int err = errno;
   int really_read = 0;
@@ -607,7 +888,7 @@ stream_read (struct file *f, char *buf, int len)
 int unp_read(struct file *f, char *buf, int len)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
   if (f->f_sock->state != UNS_ACCEPTED)
     errno_return(ENOTCONN, -1);
   return stream_read(f, buf, len);
@@ -617,7 +898,6 @@ int
 stream_write (struct file *f, const char *buf, int len)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
   int omask = syscall (SYS_sigsetmask, ~0);
   int err = errno;
   int sleep_rc;
@@ -717,7 +997,7 @@ stream_write (struct file *f, const char *buf, int len)
 int unp_write(struct file *f, const char *buf, int len)
 {
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
   if (f->f_sock->state != UNS_ACCEPTED)
     errno_return(ENOTCONN, -1);
   return stream_write(f, buf, len);
@@ -796,9 +1076,17 @@ int unp_ioctl(struct file *f, int cmd, int inout, int arglen, caddr_t arg)
 
 int unp_select(struct file *f, int select_cmd, int io_mode, fd_set *ignored, u_long *also_ignored)
 {
-  struct sock_stream *ss = find_stream(f, io_mode == SELMODE_IN);
+  struct sock_stream *ss;
   usetup;
-  if (u.u_parent_userdata)u_ptr=u.u_parent_userdata; 
+
+#if USE_BPF
+  /* Do nothing at cleanup */
+  if (select_cmd == SELCMD_CLEANUP)
+    {
+      return 0;
+    }
+#endif
+  ss = find_stream(f, io_mode == SELMODE_IN);
   if (f->f_type != DTYPE_PIPE && ss == NULL)
     {
       struct ix_unix_name *un = f->f_sock->unix_name;
@@ -848,8 +1136,8 @@ int unp_close(struct file *f)
   f->f_count--;
   if (f->f_count == 0 && f->f_sock)
     {
-      close_stream(f, TRUE, FALSE);
-      close_stream(f, FALSE, FALSE);
+      close_stream(f, TRUE, TRUE);
+      close_stream(f, FALSE, TRUE);
     }
 
   if (f->f_count == 0)

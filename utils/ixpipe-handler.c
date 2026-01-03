@@ -39,7 +39,7 @@
 #define NEEDED_IX_REVISION      41      /* or better */
 
 int handler_mainloop (struct DeviceNode *dev_node, char **argv,
-		      int *errno);
+		      int *errnoptr);
 
 static int __errno_to_ioerr (int err);
 
@@ -119,7 +119,7 @@ ENTRY (void)
   struct Process *me;
   struct DosPacket *startup_packet;
   struct DeviceNode *dev_node;
-  int errno;
+  int local_errno;
   struct MsgPort port;
   struct WBStartup msg;
   char *argv[1];
@@ -167,7 +167,7 @@ ENTRY (void)
 	     pass our device node as `argc' to handler_mainloop() */
 	  /* put something meaningful in argv[], for is_ixconfig() */
 	  argv[0] = "ixpipe";
-	  ix_exec_entry (dev_node, argv, &errno, &errno, handler_mainloop);
+	  ix_exec_entry (dev_node, argv, &local_errno, &local_errno, handler_mainloop);
 	  CloseLibrary (&ixbase->ix_lib);
 	  return 0;
 	}
@@ -193,7 +193,7 @@ panic_sighandler (int sig)
 }
 
 int
-handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errno)
+handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errnoptr)
 {
   struct DosPacket *volatile dp = NULL;
   struct Process *me = (struct Process *)SysBase->ThisTask;
@@ -291,7 +291,7 @@ handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errno)
 	  dprintf ("ixp-$%lx: read (%ld, $%lx, %ld)\n", me, dp->dp_Arg1, (char *) dp->dp_Arg2, dp->dp_Arg3);
 	  dp->dp_Res1 = read (dp->dp_Arg1, (char *) dp->dp_Arg2, dp->dp_Arg3);
 	  if (dp->dp_Res1 < 0)
-	    dp->dp_Res2 = __errno_to_ioerr (*errno);
+	    dp->dp_Res2 = __errno_to_ioerr (*errnoptr);
 	  else
 	    dp->dp_Res2 = 0;
 	  returnpktplain (dp, me);
@@ -301,7 +301,7 @@ handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errno)
 	  dprintf ("ixp-$%lx: write (%ld, $%lx, %ld)\n", me, dp->dp_Arg1, (char *) dp->dp_Arg2, dp->dp_Arg3);
 	  dp->dp_Res1 = write (dp->dp_Arg1, (char *) dp->dp_Arg2, dp->dp_Arg3);
 	  if (dp->dp_Res1 < 0)
-	    dp->dp_Res2 = __errno_to_ioerr (*errno);
+	    dp->dp_Res2 = __errno_to_ioerr (*errnoptr);
 	  else
 	    dp->dp_Res2 = 0;
 	  returnpktplain (dp, me);
@@ -318,7 +318,7 @@ handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errno)
 	      dp->dp_Res2 = 0;
 	    }
 	  else
-	    dp->dp_Res2 = __errno_to_ioerr (*errno);
+	    dp->dp_Res2 = __errno_to_ioerr (*errnoptr);
 	  returnpktplain (dp, me);
 	  break;
 
@@ -331,7 +331,7 @@ handler_mainloop (struct DeviceNode *dev_node, char **argv, int *errno)
 
 	    dprintf ("ixp-$%lx: fstat (%ld, )\n", me, dp->dp_Arg1);
 	    dp->dp_Res1 = fstat (dp->dp_Arg1, &stb) == 0 ? DOS_TRUE : DOS_FALSE;
-	    dp->dp_Res2 = (dp->dp_Res1 == DOS_FALSE) ? __errno_to_ioerr (*errno) : 0;
+	    dp->dp_Res2 = (dp->dp_Res1 == DOS_FALSE) ? __errno_to_ioerr (*errnoptr) : 0;
 	    if (dp->dp_Res1 == DOS_TRUE)
 	      {
 		fib->fib_DiskKey = stb.st_ino;

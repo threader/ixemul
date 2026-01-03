@@ -59,6 +59,10 @@ int
 __swsetup(fp)
 	register FILE *fp;
 {
+	if (fp == NULL) {
+		return EOF;
+	}
+
 	/*
 	 * If we are not writing, we had better be reading and writing.
 	 */

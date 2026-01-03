@@ -16,9 +16,16 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: siglaunch.c,v 1.1.1.1 2005/03/15 15:57:09 laire Exp $
+ *  $Id: siglaunch.c,v 1.2 2015/02/14 20:10:04 piru Exp $
  *
  *  $Log: siglaunch.c,v $
+ *  Revision 1.2  2015/02/14 20:10:04  piru
+ *  2015-02-14  Harry Sintonen <sintonen@iki.fi>
+ *  	* Fixed a bogus return value for realpath() when out of memory.
+ *  	* Fixed ftruncate() to fail with EINVAL for RDONLY files.
+ *  	* Added LARGEFILE support.
+ *  	* bumped version to 50.9.
+ *
  *  Revision 1.1.1.1  2005/03/15 15:57:09  laire
  *  a new beginning
  *
@@ -76,6 +83,24 @@ void _siglaunch(sigset_t newsigs)
 /* I found this code from the AmiTCP sdk. It *should* work with AS225 */
 int
 _fstat(struct file *fp, struct stat *sb)
+{
+    long value;
+    int size = sizeof(value);
+
+    bzero(sb, sizeof(*sb));
+
+    /* st->st_dev = ??? */
+    sb->st_mode = S_IFSOCK | S_IRUSR | S_IWUSR;
+    sb->st_uid = geteuid();
+    sb->st_gid = getegid();
+
+    if (_getsockopt(fp, SOL_SOCKET, SO_SNDBUF,(void *)&value,&size) == 0)
+	sb->st_blksize = value;
+    return 0;
+}
+
+int
+_fstat64(struct file *fp, struct stat64 *sb)
 {
     long value;
     int size = sizeof(value);

@@ -11,4 +11,4 @@
  */
 #undef T_SSIR
 
-#endif
+#endif /* _MACHINE_TRAP_H_ */

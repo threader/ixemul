@@ -16,6 +16,10 @@
  *
  *      @(#)tcp.h       7.4.1.2 (Berkeley) 2/17/89
  */
+
+#ifndef _NETINET_TCP_H_
+#define _NETINET_TCP_H_
+
 #ifndef BYTE_ORDER
 /*
  * Definitions for byte order,
@@ -85,3 +89,5 @@ struct tcphdr {
  */
 #define TCP_NODELAY     0x01    /* don't delay send to coalesce packets */
 #define TCP_MAXSEG      0x02    /* set maximum segment size */
+
+#endif /* _NETINET_TCP_H_ */

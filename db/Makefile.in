@@ -65,7 +65,7 @@ libdb.a:        $(OBJ)
 		$(RANLIB) $@
 
 clean:
-		rm -rf *baserel*
+		rm -rf *baserel* *morphos*
 
 clobber:        clean
 		rm -f Makefile

@@ -33,8 +33,8 @@
  *      @(#)exec.h      7.5 (Berkeley) 2/15/91
  */
 
-#ifndef _EXEC_H_
-#define _EXEC_H_
+#ifndef _SYS_EXEC_H_
+#define _SYS_EXEC_H_
 
 /* Header prepended to each a.out file. */
 struct exec {
@@ -68,4 +68,4 @@ unsigned long   a_drsize;       /* data relocation size */
 #define MID_HPUX        0x20C   /* hp200/300 HP-UX binary */
 #define MID_HPUX800     0x20B   /* hp800 HP-UX binary */
 
-#endif /* !_EXEC_H_ */
+#endif /* !_SYS_EXEC_H_ */

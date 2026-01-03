@@ -46,6 +46,8 @@ static char rcsid[] = "$NetBSD: remove.c,v 1.4 1995/02/02 02:10:23 jtc Exp $";
 #define _KERNEL
 #include "ixemul.h"
 
+#include <unistd.h>
+
 int
 remove(file)
 	const char *file;

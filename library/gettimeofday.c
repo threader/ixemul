@@ -44,13 +44,14 @@ gettimeofday(struct timeval *tp, struct timezone *tzp)
 
   if (tp)
     {
-      __time_req->tr_node.io_Command = TR_GETSYSTIME;
+      BOOL utcsupport = __time_req->tr_node.io_Device->dd_Library.lib_Version >= 52;
+      __time_req->tr_node.io_Command = utcsupport ? TR_GETUTCSYSTIME : TR_GETSYSTIME;
       omask = syscall (SYS_sigsetmask, ~0);
       DoIO((struct IORequest *)__time_req);
       syscall (SYS_sigsetmask, omask);
       *tp = __time_req->tr_time;
       /* add the offset from UNIX to AmigaOS time system */
-      tp->tv_sec += OFFSET_FROM_1970 * 24 * 3600 + ix_get_gmt_offset();
+      tp->tv_sec += OFFSET_FROM_1970 * 24 * 3600 + (utcsupport ? 0 : ix_get_gmt_offset()); /* UTC support: DONE */
     }
   if (tzp)
     {

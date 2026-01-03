@@ -22,7 +22,7 @@ LDFLAGS =       @LDFLAGS@
 #### End system configuration section ####
 
 INCLUDES =      -I$(srcdir) -I$(srcdir)/../include -I$(srcdir)/../library -I$(srcdir)/../static -I.
-DEFS =          -DHAVE_STRERROR -Dunix
+DEFS =          -DHAVE_STRERROR -Dunix -D__IXEMUL_EXEC_MIXING_ALLOWED
 OUR_CFLAGS =    $(DEFS) $(INCLUDES) $(CFLAGS)
 OUR_LDFLAGS =   $(LDFLAGS) -B../libsrc/ -L../libsrc
 

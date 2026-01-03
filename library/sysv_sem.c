@@ -1,5 +1,5 @@
 /*      $NetBSD: sysv_sem.c,v 1.26 1996/02/09 19:00:25 christos Exp $   */
- 
+
 /*
  * Implementation of SVID semaphores
  *
@@ -12,6 +12,8 @@
 #include <ixemul.h>
 #include <sys/sem.h>
 #include <time.h>
+#include <string.h>
+#include <unistd.h>
 
 /*
  * Values in support of System V compatible semaphores.

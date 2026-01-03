@@ -31,13 +31,14 @@
  * SUCH DAMAGE.
  *
  *      @(#)if_slvar.h  7.7 (Berkeley) 5/7/91
- *
- * soft:cvs/ixemul/include/net/if_slvar.h,v 1.1.1.1 1994/04/04 04:33:10 amiga Exp
  */
+
+#ifndef _NET_IF_SLVAR_H_
+#define _NET_IF_SLVAR_H_
 
 /*
  * Definitions for SLIP interface data structures
- * 
+ *
  * (This exists so programs like slstats can get at the definition
  *  of sl_softc.)
  */
@@ -71,3 +72,5 @@ struct sl_softc {
 #define SLIOCGFLAGS     _IOR('t', 90, int)      /* get configuration flags */
 #define SLIOCSFLAGS     _IOW('t', 89, int)      /* set configuration flags */
 #define SLIOCGUNIT      _IOR('t', 88, int)      /* get slip unit number */
+
+#endif /* _NET_IF_SLVAR_H_ */

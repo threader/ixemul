@@ -4,6 +4,7 @@
 #include <sys/ucred.h>
 #include <sys/shm.h>
 #include <time.h>
+#include <unistd.h>
 
 struct shm_list *shmlist = NULL;
 

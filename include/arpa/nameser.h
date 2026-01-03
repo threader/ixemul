@@ -35,8 +35,8 @@
  *      @(#)nameser.h   5.25 (Berkeley) 4/3/91
  */
 
-#ifndef _NAMESER_H_
-#define _NAMESER_H_
+#ifndef _ARPA_NAMESER_H_
+#define _ARPA_NAMESER_H_
 
 #include <machine/endian.h>
 #include <sys/cdefs.h>
@@ -245,17 +245,4 @@ extern  u_int32_t       _getlong();
 	(cp) += sizeof(u_int32_t); \
 }
 
-/* Amiga  - 48.3: */
-#ifndef NS_INADDRSZ
-#define	NS_INADDRSZ	4
-#endif
-
-#ifndef NS_IN6ADDRSZ
-#define	NS_IN6ADDRSZ	16
-#endif
-
-#ifndef NS_INT16SZ
-#define	NS_INT16SZ	2
-#endif 
-
-#endif /* !_NAMESER_H_ */
+#endif /* !_ARPA_NAMESER_H_ */

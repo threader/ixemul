@@ -1,5 +1,5 @@
-#ifndef _INIT_H
-#define _INIT_H
+#ifndef _INIT_H_
+#define _INIT_H_
 
 #ifndef __GNUC__
 you loose !
@@ -18,4 +18,4 @@ you loose !
 	asm(".stabs \"___finish_vector\", 22,0,0,_" #fname)
 #define REF_FINISH_FUNC(fname) asm(".globl _" #fname)
 
-#endif /* _INIT_H */
+#endif /* _INIT_H_ */

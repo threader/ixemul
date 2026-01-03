@@ -16,9 +16,12 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: ixnet.h,v 1.1.1.1 2005/03/15 15:57:09 laire Exp $
+ *  $Id: ixnet.h,v 1.2 2020/03/29 23:46:50 piru Exp $
  *
  *  $Log: ixnet.h,v $
+ *  Revision 1.2  2020/03/29 23:46:50  piru
+ *  Switched to per task errno and h_errno.
+ *
  *  Revision 1.1.1.1  2005/03/15 15:57:09  laire
  *  a new beginning
  *
@@ -139,6 +142,7 @@ extern struct ixnet_base *ixnetbase;
 
 #include <stdio.h>
 
+#undef  h_errno
 #define h_errno (* u.u_h_errno)
 
 /* need to do this so I don't get unresolved symbols */

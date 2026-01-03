@@ -33,6 +33,9 @@
  *      @(#)user.h      7.19 (Berkeley) 5/4/91
  */
 
+#ifndef _SYS_USER_H_
+#define _SYS_USER_H_
+
 #include <machine/pcb.h>
 #ifndef _KERNEL
 /* stuff that *used* to be included by user.h, or is now needed */
@@ -91,3 +94,5 @@ struct  user {
 #endif /* _KERNEL */
 
 #endif
+
+#endif /* _SYS_USER_H_ */

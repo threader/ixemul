@@ -5,47 +5,11 @@
 
 #include <ixmath.h>
 
-/*
- * double frexp(val, eptr)
- * returns: x s.t. val = x * (2 ** n), with n stored in *eptr
- */
-double frexp(double value, int *eptr)
-{
-  union
-  {
-    double v;
-    struct
-    {
-      u_int u_sign  :  1;
-      u_int u_exp   : 11;
-      u_int u_mant1 : 20;
-      u_int u_mant2 : 32;
-    } s;
-  } d;
-
-  if (value)
-    {
-      d.v = value;
-      *eptr = d.s.u_exp - 1022;
-      d.s.u_exp = 1022;
-      return d.v;
-    }
-  *eptr = 0;
-  return 0.0;
-}
-
 #ifdef __PPC__
 #undef _ENTRY
 #undef ENTRY
 #undef _C_LABEL
 #define ENTRY(name) asm(".text; .globl " #name "; .type " #name ",@function;" #name ":");
-
-/* fabs(double) */
-ENTRY(fabs)
-asm("
-	fabs    3,3
-	blr
-");
 
 /* -double */
 ENTRY(__negdf2)
@@ -98,28 +62,28 @@ asm("
 #else
 /* fabs(double) */
 ENTRY(fabs)
-asm(" \n\
-	movel   sp@(4),d0 \n\
-	movel   sp@(8),d1 \n\
-	bclr    #31,d0 \n\
-	rts \n\
+asm("
+	movel   sp@(4),d0
+	movel   sp@(8),d1
+	bclr    #31,d0
+	rts
 ");
 
 /* -double */
 ENTRY(__negdf2)
-asm(" \n\
-	movel   sp@(4),d0 \n\
-	movel   sp@(8),d1 \n\
-	bchg    #31,d0 \n\
-	rts \n\
+asm("
+	movel   sp@(4),d0
+	movel   sp@(8),d1
+	bchg    #31,d0
+	rts
 ");
 
 /* -single */
 ENTRY(__negsf2)
-asm(" \n\
-	movel   sp@(4),d0 \n\
-	bchg    #31,d0 \n\
-	rts \n\
+asm("
+	movel   sp@(4),d0
+	bchg    #31,d0
+	rts
 ");
 #endif
 
@@ -223,12 +187,12 @@ unsigned SItype __umodsi3(unsigned SItype a, unsigned SItype b)
 
 int __eqdf2(double a, double b)
 {
-  if (a == b) return 0; return 1;
+  if (a == b) return 0; else return 1;
 }
 
 int __eqsf2(float a, float b)
 {
-  if (a == b) return 0; return 1;
+  if (a == b) return 0; else return 1;
 }
 
 SItype __fixsfsi(float a)
@@ -243,52 +207,52 @@ float __floatsisf(SItype a)
 
 int __gedf2(double a, double b)
 {
-  if (a >= b) return 0; return -1;
+  if (a >= b) return 0; else return -1;
 }
 
 int __gesf2(float a, float b)
 {
-  if (a >= b) return 0; return -1;
+  if (a >= b) return 0; else return -1;
 }
 
 int __gtdf2(double a, double b)
 {
-  if (a > b) return 1; return 0;
+  if (a > b) return 1; else return 0;
 }
 
 int __gtsf2(float a, float b)
 {
-  if (a > b) return 1; return 0;
+  if (a > b) return 1; else return 0;
 }
 
 int __ledf2(double a, double b)
 {
-  if (a <= b) return 0; return 1;
+  if (a <= b) return 0; else return 1;
 }
 
 int __lesf2(float a, float b)
 {
-  if (a <= b) return 0; return 1;
+  if (a <= b) return 0; else return 1;
 }
 
 int __ltdf2(double a, double b)
 {
-  if (a < b) return -1; return 0;
+  if (a < b) return -1; else return 0;
 }
 
 int __ltsf2(float a, float b)
 {
-  if (a < b) return -1; return 0;
+  if (a < b) return -1; else return 0;
 }
 
 int __nedf2(double a, double b)
 {
-  if (a != b) return 1; return 0;
+  if (a != b) return 1; else return 0;
 }
 
 int __nesf2(float a, float b)
 {
-  if (a != b) return 1; return 0;
+  if (a != b) return 1; else return 0;
 }
 
 /* double + double */
@@ -321,32 +285,32 @@ int __cmpsf2(float a, float  b)
 /* double < double: -1 */
 /* double == double: 0 */
 ENTRY(__cmpdf2)
-asm(" \n\
-	fmoved  sp@(4),fp0 \n\
-	fcmpd   sp@(12),fp0 \n\
-	fbgt    Lagtb1 \n\
-	fslt    d0 \n\
-	extbl   d0 \n\
-	rts \n\
-Lagtb1: \n\
-	moveq   #1,d0 \n\
-	rts \n\
+asm("
+	fmoved  sp@(4),fp0
+	fcmpd   sp@(12),fp0
+	fbgt    Lagtb1
+	fslt    d0
+	extbl   d0
+	rts
+Lagtb1:
+	moveq   #1,d0
+	rts
 ");
 
 /* single > single: 1 */
 /* single < single: -1 */
 /* single == single: 0 */
 ENTRY(__cmpsf2)
-asm(" \n\
-	fmoves  sp@(4),fp0 \n\
-	fcmps   sp@(8),fp0 \n\
-	fbgt    Lagtb2 \n\
-	fslt    d0 \n\
-	extbl   d0 \n\
-	rts \n\
-Lagtb2: \n\
-	moveq   #1,d0 \n\
-	rts \n\
+asm("
+	fmoves  sp@(4),fp0
+	fcmps   sp@(8),fp0
+	fbgt    Lagtb2
+	fslt    d0
+	extbl   d0
+	rts
+Lagtb2:
+	moveq   #1,d0
+	rts
 ");
 
 #endif
@@ -613,130 +577,3 @@ double __floatsidf(SItype a)
   return IEEEDPFlt(a);
 }
 #endif /* __HAVE_68881__ or __PPC__ */
-
-#ifdef __HAVE_68881__
-
-/*
- * double ldexp(val, exp)
- * returns: val * (2**exp), for integer exp
- */
-ENTRY(ldexp)
-asm(" \n\
-	fmoved          sp@(4),fp0 \n\
-	fbeq            Ldone \n\
-	ftwotoxl        sp@(12),fp1 \n\
-	fmulx           fp1,fp0 \n\
-Ldone: \n\
-	fmoved          fp0,sp@- \n\
-	movel           sp@+,d0 \n\
-	movel           sp@+,d1 \n\
-	rts \n\
-");
-
-/*
- * double modf(val, iptr)
- * returns: xxx and n (in *iptr) where val == n.xxx
- */
-ENTRY(modf)
-asm(" \n\
-	fmoved  sp@(4),fp0 \n\
-	movel   sp@(12),a0 \n\
-	fintrzx fp0,fp1 \n\
-	fmoved  fp1,a0@ \n\
-	fsubx   fp1,fp0 \n\
-	fmoved  fp0,sp@- \n\
-	movel   sp@+,d0 \n\
-	movel   sp@+,d1 \n\
-	rts \n\
-");
-
-#else /* __HAVE_68881__ */
-
-/*
- * ldexp returns the quanity "value" * 2 ^ "exp"
- *
- * For the mc68000 using IEEE format the double precision word format is:
- *
- * WORD N   =>    SEEEEEEEEEEEMMMM
- * WORD N+1 =>    MMMMMMMMMMMMMMMM
- * WORD N+2 =>    MMMMMMMMMMMMMMMM
- * WORD N+3 =>    MMMMMMMMMMMMMMMM
- *
- * Where:          S  =>   Sign bit
- *                 E  =>   Exponent
- *                 X  =>   Ignored (set to 0)
- *                 M  =>   Mantissa bit
- *
- * NOTE:  Beware of 0.0; on some machines which use excess 128 notation for the
- * exponent, if the mantissa is zero the exponent is also.
- *
- */
-
-#define MANT_MASK 0x800FFFFF    /* Mantissa extraction mask     */
-#define ZPOS_MASK 0x3FF00000    /* Positive # mask for exp = 0  */
-#define ZNEG_MASK 0x3FF00000    /* Negative # mask for exp = 0  */
-
-#define EXP_MASK 0x7FF00000     /* Mask for exponent            */
-#define EXP_SHIFTS 20           /* Shifts to get into LSB's     */
-#define EXP_BIAS 1023           /* Exponent bias                */
-
-union dtol
-{
-  double dval;
-  int ival[2];
-};
-
-double ldexp(double value, int exp)
-{
-  union dtol number;
-  int *iptr, cexp;
-
-  if (value == 0.0)
-    return (0.0);
-  number.dval = value;
-  iptr = &number.ival[0];
-  cexp = (((*iptr) & EXP_MASK) >> EXP_SHIFTS) - EXP_BIAS;
-  *iptr &= ~EXP_MASK;
-  exp += EXP_BIAS;
-  *iptr |= ((exp + cexp) << EXP_SHIFTS) & EXP_MASK;
-  return (number.dval);
-}
-
-/*
- * modf(value, iptr): return fractional part of value, and stores the
- * integral part into iptr (a pointer to double).
- */
-
-#ifdef __PPC__
-double const floor(double parm);
-double const ceil(double parm);
-#endif
-
-double modf(double value, double *iptr)
-{
-#ifdef __PPC__
-    if(value<0){
-        *iptr=ceil(value);
-        return(*iptr-value);
-    }else{
-        *iptr=floor(value);
-        return(value-*iptr);
-    }
-#else
-  /* if value negative */
-  if (IEEEDPTst(value) < 0)
-    {
-      /* in that case, the integer part is calculated by ceil() */
-      *iptr = IEEEDPCeil(value);
-      return IEEEDPSub(*iptr, value);
-    }
-  else
-    {
-      /* if positive, we go for the floor() */
-      *iptr = IEEEDPFloor(value);
-      return IEEEDPSub(value, *iptr);
-    }
-#endif
-}
-
-#endif /* __HAVE_68881__ */

@@ -33,8 +33,8 @@
  *      @(#)times.h     7.6 (Berkeley) 3/9/91
  */
 
-#ifndef _SYS_TIMES_H
-#define _SYS_TIMES_H
+#ifndef _SYS_TIMES_H_
+#define _SYS_TIMES_H_
 
 #include <machine/ansi.h>
 
@@ -58,4 +58,4 @@ clock_t times __P((struct tms *));
 __END_DECLS
 #endif
 
-#endif /* !_SYS_TIMES_H */
+#endif /* !_SYS_TIMES_H_: */

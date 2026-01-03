@@ -1,8 +1,7 @@
-#include <stdlib.h>
 #include <wchar.h>
 
-size_t wcstombs(char * __restrict p, const wchar_t * __restrict s, size_t n)
+size_t wcstombs(char *dest, const wchar_t *src, size_t len)
 {
-	return wcsrtombs(p, &s, n, NULL);
+	const wchar_t *srcptr = src;
+	return wcsrtombs(dest, &srcptr, len, NULL);
 }
-

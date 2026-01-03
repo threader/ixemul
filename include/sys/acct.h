@@ -33,6 +33,9 @@
  *      @(#)acct.h      7.3 (Berkeley) 2/15/91
  */
 
+#ifndef _SYS_ACCT_H_
+#define _SYS_ACCT_H_
+
 /*
  * Accounting structures; these use a comp_t type which is a 3 bits base 8
  * exponent, 13 bit fraction ``floating point'' number.  Units are 1/AHZ
@@ -68,3 +71,5 @@ struct acct {
 #ifdef _KERNEL
 struct vnode    *acctp;
 #endif
+
+#endif /* _SYS_ACCT_H_ */

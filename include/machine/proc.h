@@ -33,6 +33,9 @@
  *      @(#)proc.h      7.1 (Berkeley) 5/15/91
  */
 
+#ifndef _MACHINE_PROC_H_
+#define _MACHINE_PROC_H_
+
 /*
  * Machine-dependent part of the proc structure for AmigaOS.
  */
@@ -45,3 +48,5 @@ struct mdproc {
 
 /* md_flags */
 #define MDP_EXEC_WAIT   0x0001  /* process is calling Wait() */
+
+#endif /* _MACHINE_PROC_H_ */

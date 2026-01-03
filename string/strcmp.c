@@ -47,21 +47,21 @@ int    strcmp(const char *s1, const char *s2)
  * right??
  */
 ENTRY(strcmp)
-asm(" \n\
-	movl    sp@(4),a0       /* a0 = string1 */ \n\
-	movl    sp@(8),a1       /* a1 = string2 */ \n\
-strcmploop: \n\
-	movb    a0@+,d0         /* get *string1 */ \n\
-	cmpb    a1@+,d0         /* compare a byte */ \n\
-	jne     strcmpexit      /* not equal, break out */ \n\
-	tstb    d0              /* at end of string1? */ \n\
-	jne     strcmploop      /* no, keep going */ \n\
-	moveq   #0,d0           /* strings are equal */ \n\
-	rts \n\
-strcmpexit: \n\
-	subb    a1@-,d0         /* *string1 - *string2 */ \n\
-	extw    d0 \n\
-	extl    d0 \n\
-	rts \n\
+asm("
+	movl    sp@(4),a0       /* a0 = string1 */
+	movl    sp@(8),a1       /* a1 = string2 */
+strcmploop:
+	movb    a0@+,d0         /* get *string1 */
+	cmpb    a1@+,d0         /* compare a byte */
+	jne     strcmpexit      /* not equal, break out */
+	tstb    d0              /* at end of string1? */
+	jne     strcmploop      /* no, keep going */
+	moveq   #0,d0           /* strings are equal */
+	rts
+strcmpexit:
+	subb    a1@-,d0         /* *string1 - *string2 */
+	extw    d0
+	extl    d0
+	rts
 ");
 #endif

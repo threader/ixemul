@@ -35,6 +35,11 @@
  *      @(#)dirent.h    8.3 (Berkeley) 8/10/94
  */
 
+#ifndef _SYS_DIRENT_H_
+#define _SYS_DIRENT_H_
+
+#include <sys/types.h>
+
 /*
  * The dirent structure defines the format of directory entries returned by 
  * the getdirentries(2) system call.
@@ -45,7 +50,7 @@
  * byte boundary with null bytes.  All names are guaranteed null terminated.
  * The maximum length of a name in a directory is MAXNAMLEN.
  */
-#include <sys/types.h> 
+
 struct dirent {
 	u_int32_t d_fileno;             /* file number of entry */
 	u_int16_t d_reclen;             /* length of this record */
@@ -77,3 +82,5 @@ struct dirent {
  */
 #define IFTODT(mode)    (((mode) & 0170000) >> 12)
 #define DTTOIF(dirtype) ((dirtype) << 12)
+
+#endif /* _SYS_DIRENT_H_ */

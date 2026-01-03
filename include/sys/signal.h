@@ -119,7 +119,7 @@ typedef unsigned int sigset_t;
  * Signal vector "template" used in sigaction call.
  */
 struct  sigaction {
-	void    (*sa_handler)();        /* signal handler */
+	void    (*sa_handler)(int);     /* signal handler */
 	sigset_t sa_mask;               /* signal mask to apply */
 	int     sa_flags;               /* see signal options below */
 };

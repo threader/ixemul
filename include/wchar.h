@@ -1,34 +1,36 @@
-#ifndef _WCHAR_H
-#define _WCHAR_H
+#ifndef _WCHAR_H_
+#define _WCHAR_H_
 
-#ifndef _STDIO_H
+#include <stddef.h>
+
+#ifndef _STDIO_H_
 #include <stdio.h>
 #endif
 
-#include <sys/cdefs.h>
-
-#ifdef _BSD_WCHAR_T
-typedef _BSD_WCHAR_T wchar_t;
-#undef _BSD_WCHAR_T
+#ifndef _STDINT_H_
+#include <stdint.h>
 #endif
+
+#include <sys/cdefs.h>
 
 typedef long wint_t;
 
 struct __mbstate_t
 {
-	char stub[4];
+	int count;
+	wchar_t sofar;
 };
 
 typedef struct __mbstate_t mbstate_t;
 
-#undef WCHAR_MIN
-#define WCHAR_MIN _WCHAR_MIN
-#undef WCHAR_MAX
-#define WCHAR_MAX _WCHAR_MAX
+#ifndef WCHAR_MIN
+#define WCHAR_MAX 0x7fffffff
+#define WCHAR_MIN (-WCHAR_MAX-1)
+#endif /* WCHAR_MIN */
 
-#undef WEOF
+#ifndef WEOF
 #define WEOF (-1)
-
+#endif /* WEOF */
 
 __BEGIN_DECLS
 
@@ -63,7 +65,7 @@ wint_t __swbufw(wchar_t, FILE *);
 wint_t __srgetw(FILE *);
 
 wint_t getwc(FILE *);
-wint_t getwchar();
+wint_t getwchar(void);
 wint_t putwc(wchar_t, FILE *);
 wint_t putwchar(wchar_t);
 wint_t ungetwc(wint_t, FILE *);
@@ -124,10 +126,10 @@ size_t wcsrtombs(char * , const wchar_t ** , size_t, mbstate_t * );
 
 __END_DECLS
 
-#define btowc(c)	({ int __c = (c); __c & ~0x7f ? WEOF : (wint_t)__c; })
-#define wctob(c)	({ int __c = (c); __c & ~0x7f ? EOF : (int)__c; })
+//#define btowc(c)	({ int __c = (c); __c & ~0x7f ? WEOF : (wint_t)__c; })
+//#define wctob(c)	({ int __c = (c); __c & ~0x7f ? EOF : (int)__c; })
 
-#define mbsinit(p)	1
-#define mbrlen(s, n)	mbrtowc(_NULL, s, n, _NULL)
+//#define mbsinit(p)	1
+//#define mbrlen(s, n)	mbrtowc(_NULL, s, n, _NULL)
 
-#endif
+#endif /*_WCHAR_H_ */

@@ -1,5 +1,5 @@
-#ifndef _M68K_REG_H_
-#define _M68K_REG_H_
+#ifndef _MACHINE_REG_H_
+#define _MACHINE_REG_H_
 
 /* Interface between ptrace.c:ptrace() and kern_sig.c:stopped_process_handler().
    Register set accessible via ptrace(). */
@@ -17,4 +17,4 @@ struct fpreg
     int r_fpcontrol[3];         /* fpcr/fpsr/fpiar */
   };
 
-#endif /* !_M68K_REG_H_ */
+#endif /* !_MACHINE_REG_H_ */

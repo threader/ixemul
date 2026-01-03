@@ -31,10 +31,16 @@ void *
 calloc (size_t num, size_t size)
 {
 	register void *p;
+	uint64_t total = num * (uint64_t) size;
 
-	size *= num;
-	if ((p = (void *) syscall (SYS_malloc, size)))
-		bzero(p, size);
+	if (total >= 0x100000000ull)
+	{
+		usetup;
+		errno = ENOMEM;
+		return NULL;
+	}
+	if ((p = (void *) syscall (SYS_malloc, (size_t) total)))
+		bzero(p, (size_t) total);
 	return(p);
 }
 

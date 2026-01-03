@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -16,25 +17,15 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: ixemul.h,v 1.2.2.1 2008/08/15 17:18:18 piru Exp $
+ *  $Id: ixemul.h,v 1.9 2020/04/05 16:45:56 piru Exp $
  *
  */
 
 #ifndef _IXEMUL_H_
 #define _IXEMUL_H_
-#define SHOWMSG(string) KPRINTF(string)
-#define BUSY ((struct IORequest *)NULL)
-#define CANNOT !
-#define DO_NOTHING ((void)0)
-#define NO !
-#define NOT !
-#define DO_NOT !
-#define OK (0)
-#define SAME (0)
-#define SEEK_ERROR (-1)
-#define ERROR (-1)
 
-#define TRAP __asm__("trap #0\n");
+#define USE_BPF 1 /* Set to 1 to enable bsdsocket.library Berkeley Packet Filter API */
+
 #ifdef START
 
 /* definitions for the assembler startup file */
@@ -132,16 +123,23 @@
 #include <user.h>
 #include <errno.h>
 
+#define INO_FIRST_RESERVED (0xffffffff - 6)
+#define INO_AF_UNIX_SOCKET (INO_FIRST_RESERVED + 6)
+#define INO_AF_INET_SOCKET (INO_FIRST_RESERVED + 5)
+#define INO_PIPE           (INO_FIRST_RESERVED + 4)
+#define INO_SOFTLINK       (INO_FIRST_RESERVED + 3)
+#define INO_DEV_NULL       (INO_FIRST_RESERVED + 2)
+#define INO_DEV_XTY        (INO_FIRST_RESERVED + 1)
+#define INO_ROOT_FS        (INO_FIRST_RESERVED + 0)
+
 extern struct ixlist timer_wait_queue;
 extern struct ixlist timer_ready_queue;
 extern struct ixlist timer_task_list;
 extern ULONG timer_resolution;
+extern ULONG page_size;
 
 /* ix_flags defines */
 
-   #define ix_kill_app_on_failed_malloc                 0x00100000
-   #define ix_catch_failed_malloc                       0x00080000
-   #define ix_watch_availmem                            0x00040000
    #define ix_support_mufs                              0x00020000
    #define ix_show_stack_usage                          0x00010000
    #define ix_profile_method_mask                       0x0000C000
@@ -233,7 +231,7 @@ struct ixemul_base {
 
   int                           ix_membuf_limit;
 
-  /* multiplier for id_BytesPerBlock to get to st_blksize, default 64 *OBSOLETE* [zapek] */
+  /* multiplier for id_BytesPerBlock to get to st_blksize, default 32 */
   int                           ix_fs_buf_factor;
 
   unsigned long                 ix_flags;
@@ -278,8 +276,6 @@ extern int (**ixnetarray)();
 #else
 #define netcall(vec, args...) \
   ({register int (*_sc)()=(void *)(&((char *)u.u_ixnetbase)[-((vec)+4)*6]); _sc(args);})
-#define netcall2(vec, args...) \
-  ({int (*_sc)()=(void *)(&((char *)socketbase)[-((vec)+4)*6]); _sc(args);})
 #endif
 #endif
 
@@ -290,7 +286,7 @@ struct ix_settings {
   unsigned long flags;
   int membuf_limit;
   int red_zone_size;    /* obsolete */
-  int fs_buf_factor;	/* obsolete */
+  int fs_buf_factor;
   int network_type;
 };
 
@@ -312,6 +308,9 @@ struct SUMessage {
   u_long stack_usage;
   u_long stack_size;
   char name[1024];
+  /* New in 50.2 */
+  u_long ppc_stack_usage;
+  u_long ppc_stack_size;
 };
 #pragma pack()
 
@@ -341,7 +340,6 @@ extern char *ixfakebase;
 
 #ifdef NOTRAP
 #define getuser(p)        ((struct user *)(((struct Process *)(p))->pr_Task.tc_UserData))
-//#define getuser(p)        ((struct user *)(((struct Process *)(p))->pr_Task.tc_TrapData))
 #else
 #define getuser(p)        ((struct user *)(((struct Process *)(p))->pr_Task.tc_TrapData))
 #endif
@@ -448,6 +446,8 @@ static inline u_int get_fp (void)
 
 extern struct ExecBase *SysBase;
 extern struct DosLibrary *DOSBase;
+extern struct Library *UtilityBase;
+extern struct Library *LocaleBase;
 
 extern struct Library *muBase;
 /* Multiuser inlines */

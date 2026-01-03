@@ -17,7 +17,7 @@
  *  License along with this library; if not, write to the Free
  *  Software Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  *
- *  $Id: open.c,v 1.2 2006/02/09 09:56:49 piru Exp $
+ *  $Id: open.c,v 1.12 2020/06/15 00:31:29 piru Exp $
  */
 
 #define _KERNEL
@@ -35,9 +35,60 @@ extern int __write(), __read(), __open();
 /* incore functions */
 extern int __mread(), __mclose(), __mselect();
 
+#if USE_BPF
+extern int chk_berkeleypacketfilter(const char *name);
+#endif
+
 static struct ix_mutex open_sem;
 
+void init_open(void)
+{
+  i_mutex_init (&open_sem);
+}
+
 #define D(x)
+
+static char *kmalloc_basename(const char *path)
+{
+  char *ret;
+  if( path == 0 || *path == '\0' )
+    {
+      ret = kmalloc(2);
+      if (ret)
+        strcpy(ret, ".");
+    }
+  else
+    {
+      const char *p;
+      int len;
+      p = path + strlen(path) - 1;
+      while( *p == '/' )
+        {
+          if( p == path )
+            {
+              ret = kmalloc(strlen(path) + 1);
+              if (ret)
+                strcpy(ret, path);
+              return ret;
+            }
+            p--;
+        }
+      len = 0;
+      while( p >= path && *p != '/' )
+        {
+          p--; len++;
+        }
+
+      ret = kmalloc(len + 1);
+      if (ret)
+        {
+          memcpy(ret, p + 1, len);
+          ret[len] = '\0';
+        }
+    }
+  return ret;
+}
+
 
 int
 open(char *name, int mode, int perms)
@@ -50,19 +101,22 @@ open(char *name, int mode, int perms)
   char ptymask = 0;
   int ptyindex = 0;
   int amode = 0, i;
+  char tname[19];
   usetup;
- 
+
   D(dprintf("open: <%s> mode 0x%lx perms 0x%lx\n", name, mode, perms);)
 
   if (name == NULL)     /* sanity check */
-	return EACCES;
+    {
+      errno = EACCES;
+      return -1;
+    }
   mode = FFLAGS(mode);
 
   /* inhibit signals */
   omask = syscall (SYS_sigsetmask, ~0);
 
   error = falloc (&f, &fd);
-  
   if (error)
     {
       syscall (SYS_sigsetmask, omask);
@@ -73,17 +127,17 @@ open(char *name, int mode, int perms)
     }
   /* we now got the file, ie. since its count is > 0, no other process
    * will get it with falloc() */
-  if (u.u_parent_userdata){u.u_ofile[fd] = 0xdeadbeef;}
+
   late_stat = 0;
 
   // The code between the stat() and the actual open() is critical
   ix_mutex_lock(&open_sem);
 
-  if (stat(name, &f->f_stb) < 0)
+  if (stat64(name, &f->f_stb) < 0)
     {
-      D(dprintf("open: stat failed\n");)
+      D(dprintf("open: stat64 failed\n");)
 
-      /* there can mainly be two reasons for stat() to fail. Either the
+      /* there can mainly be two reasons for stat64() to fail. Either the
        * file really doesn't exist (ENOENT), or then the filesystem/handler
        * doesn't support file locks. */
 
@@ -113,19 +167,35 @@ open(char *name, int mode, int perms)
   f->f_flags = mode & FMASK;
   f->f_ttyflags = IXTTY_ICRNL | IXTTY_OPOST | IXTTY_ONLCR;
 
+#if USE_BPF
+  if (chk_berkeleypacketfilter (name) > -1)
+    {
+      int bpf_open (struct file *fp, const char *name, int mode, int perms); /* from library/bpf.h */
+      if (bpf_open (f, name, mode, perms) == 0)
+	{
+	  ix_mutex_unlock (&open_sem);
+	  goto ret_ok;
+	}
+      error = errno;
+      goto error;
+    }
+#endif
+
   /* initialise the packet. The only thing needed at this time is its
    * header, filling in of port, action & args will be done when it's
    * used */
   __init_std_packet (&f->f_sp);
   __init_std_packet ((void *)&f->f_select_sp);
+  /* make sure PACKET_IN_USE will return false - Piru */
+  f->f_select_sp.sp_Pkt.dp_Port = 0;
 
   /* check for case-sensitive filename */
   if ((mode & O_CASE) && !late_stat && !strchr(name, ':') && filenamecmp(name))
-	{
-          D(dprintf("open: case sensitive failed\n");)
-	  error = ENOENT;
-	  goto error;
-	}
+    {
+      D(dprintf("open: case sensitive failed\n");)
+      error = ENOENT;
+       goto error;
+    }
 
   /* ok, so lets try to open the file... */
 
@@ -140,6 +210,7 @@ open(char *name, int mode, int perms)
       else
 	{
           D(dprintf("open: convert dir failed\n");)
+	  error = errno;
 	  goto error;
 	}
     }
@@ -171,14 +242,14 @@ open(char *name, int mode, int perms)
     name = "*";
   else if ((i = is_pseudoterminal(name)))
     {
-      char *orig_name = name;
       char mask;
 
-      name = "/fifo/ptyXX/rweksm";
-      memcpy(name + 7, orig_name + i + 1, 4);
-      name[17] = (orig_name[i] == 'p' ? 'm' : 'c');
-      mask = (name[17] == 'm' ? IX_PTY_MASTER : IX_PTY_SLAVE) | IX_PTY_CLOSE;
-      ptyindex = (name[9] - 'p') * 16 + name[10] - (name[10] >= 'a' ? 'a' - 10 : '0');
+      strcpy(tname, "/fifo/p----/rweksm");
+      memcpy(tname + 7, name + i + 1, 4);
+      tname[17] = (name[i] == 'p' ? 'm' : 'c');
+      mask = (tname[17] == 'm' ? IX_PTY_MASTER : IX_PTY_SLAVE) | IX_PTY_CLOSE;
+      ptyindex = (tname[9] - 'p') * 16 + tname[10] - (tname[10] >= 'a' ? 'a' - 10 : '0');
+      name = tname;
       ix_lock_base();
       if (ix.ix_ptys[ptyindex] & mask)
 	{
@@ -203,7 +274,6 @@ open(char *name, int mode, int perms)
       fh = Open(name, amode);
     else
 #endif
-		
       fh = __open (name, amode);
 
     if (! fh)
@@ -226,11 +296,17 @@ open(char *name, int mode, int perms)
   } while (!fh);
 
   /* 19-Jul-2003 bugfix: Seek to end of the file for O_APPEND - Piru */
+  /* 16-Jul-2013 bugfix: Make it use Seek64 to actually successufully
+     seek to the file end of a >2GB file. - Piru */
 #if 1
   if (mode & O_APPEND)
-  {
-    (void) Seek(fh, 0, OFFSET_END);
-  }
+    {
+      if (Seek64(fh, 0LL, OFFSET_END) == -1LL)
+	{
+	  error = __ioerr_to_errno( IoErr() );
+	  goto error;
+	}
+    }
 #endif
 
 
@@ -254,14 +330,45 @@ open(char *name, int mode, int perms)
    * have to use kmalloc() instead of malloc(), because this is no task-private
    * data, it could (in the future) be shared by other tasks
    */
-  f->f_name = (void *) kmalloc (strlen (name) + 1);
-  if (f->f_name)
-    strcpy (f->f_name, name);
+  if (name == tname)
+    {
+      /* pseudoterminals must have full path */
+      f->f_name = kmalloc( strlen(name) + 1 );
+      if (!f->f_name)
+	{
+	  error = ENOMEM;
+	  goto error2;
+	}
+      strcpy( f->f_name, name );
+    }
+  else
+    {
+      f->f_name = (char *) kmalloc_basename( name );
+      if (!f->f_name)
+	{
+	  error = ENOMEM;
+	  goto error2;
+	}
+      f->f_parentlock = ParentOfFH(fh);
+      if (!f->f_parentlock)
+	{
+	  int err = IoErr();
+	  if (err != ERROR_ACTION_NOT_KNOWN &&
+	      err != ERROR_INVALID_LOCK &&
+	      err != ERROR_OBJECT_WRONG_TYPE)
+	    {
+	      error = __ioerr_to_errno( err );
+	      kfree (f->f_name);
+	      f->f_name = NULL;
+	      goto error2;
+	    }
+	}
+    }
 
 ret_ok:
   /* ok, we're almost done. If desired, init the stat buffer to the
    * information we can get from an open file descriptor */
-  if (late_stat) __fstat (f);
+  if (late_stat) __fstat64 (f);
 
   /* if the file qualifies, try to change it into a DTYPE_MEM file */
 #if 0 /* XXX: DTYPE_MEM is broken. Disabled for now */
@@ -314,22 +421,22 @@ error:
   // End of critical section
   ix_mutex_unlock(&open_sem);
 
-  
+error2:
+  /* free the file */
+  u.u_ofile[fd] = 0;
   if (ptymask)
     {
       ix_lock_base();
       ix.ix_ptys[ptyindex] &= ~(ptymask & IX_PTY_OPEN);
       ix_unlock_base();
     }
+  ix_lock_base ();
   f->f_count--;
   if (f->f_count == 0)
     ffree(f);
+  ix_unlock_base ();
   syscall (SYS_sigsetmask, omask);
   errno = error;
   KPRINTF (("&errno = %lx, errno = %ld\n", &errno, errno));
-  if (u.u_parent_userdata){u_ptr = u.u_parent_userdata;}
-  /* free the file */
-  u.u_ofile[fd] = 0;
-
   return -1;
 }

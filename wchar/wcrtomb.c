@@ -1,50 +1,68 @@
 #define _KERNEL
 #include "ixemul.h"
 #include <wchar.h>
-#include <stdlib.h>
-#include <errno.h>
 
-size_t wcrtomb(char * __restrict p, wchar_t c, mbstate_t * __restrict ps)
+size_t wcrtomb(char *s, wchar_t wc, mbstate_t *ps)
 {
-	usetup;
-	int r;
+	char c;
+	unsigned int bits,j,k;
 
-	if (p == NULL)
+	if(!s)
+		return 1;
+
+	if(!ps)
 	{
-		r = 1;
+		usetup;
+		ps = &u_ptr->u_is;
 	}
-	else if (c & ~0x1fffff)
+
+	if (wc>=0x04000000)
 	{
-		r = -1;
-		errno = EILSEQ;
+		bits = 30;
+		c = 0xFC;
+		j = 6;
 	}
-	else if (c & ~0xffff)
+	else if (wc>=0x00200000) 
 	{
-		r = 4;
-		p[0] = 0xf0 | ((c >> 18) & 0x07);
-		p[1] = 0x80 | ((c >> 12) & 0x3f);
-		p[2] = 0x80 | ((c >> 6) & 0x3f);
-		p[3] = 0x80 | (c & 0x3f);
+		bits = 24;
+		c = 0xF8;
+		j = 5;
 	}
-	else if (c & ~0x7ff)
+	else if (wc>=0x00010000)
 	{
-		r = 3;
-		p[0] = 0xe0 | ((c >> 12) & 0x0f);
-		p[1] = 0x80 | ((c >> 6) & 0x3f);
-		p[2] = 0x80 | (c & 0x3f);
+		bits = 18;
+		c = 0xF0; 
+		j = 4;
 	}
-	else if (c & ~0x7f)
+	else if (wc>=0x00000800) 
 	{
-		r = 2;
-		p[0] = 0xc0 | ((c >> 6) & 0x1f);
-		p[1] = 0x80 | (c & 0x3f);
+		bits = 12; 
+		c = 0xE0; 
+		j = 3;
+	}
+	else if (wc>=0x00000080) 
+	{
+		bits = 6; 
+		c = 0xC0; 
+		j = 2;
 	}
 	else
 	{
-		r = 1;
-		p[0] = c;
+		*s = wc;
+		return 1;
 	}
 
-	return r;
-}
+	c |= (unsigned char)(wc >> bits);
 
+	if(s)
+	{
+		*s = c;
+		for(k = 1; k < j; ++k)
+		{
+			bits -= 6;
+			s[k] = 0x80 + ((wc >> bits) & 0x3f);
+		}
+	}
+
+	return j;
+}

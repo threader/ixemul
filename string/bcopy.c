@@ -358,69 +358,65 @@ void  bcopy(const void *s1, void *s2, size_t n)
  *      - longword align when possible (only on the 68020)
  *      - use nested DBcc instructions or use one and limit size to 64K
  */
-
-
-
 ENTRY(bcopy)
-asm(" \n\
-	movl    sp@(12),d1      /* check count */ \n\
-	jle     bcdone_bcopy    /* <= 0, don't do anything */ \n\
-	movl    sp@(4),a0       /* src address */ \n\
-	movl    sp@(8),a1       /* dest address */ \n\
-	cmpl    a1,a0           /* src after dest? */ \n\
-	jlt     bcback          /* yes, must copy backwards */ \n\
-	movl    a0,d0 \n\
-	btst    #0,d0           /* src address odd? */ \n\
-	jeq     bcfeven         /* no, skip alignment */ \n\
-	movb    a0@+,a1@+       /* yes, copy a byte */ \n\
-	subql   #1,d1           /* adjust count */ \n\
-	jeq     bcdone_bcopy    /* count 0, all done  */ \n\
-bcfeven: \n\
-	movl    a1,d0 \n\
-	btst    #0,d0           /* dest address odd? */ \n\
-	jne     bcfbloop        /* yes, no hope for alignment, copy bytes */ \n\
-	movl    d1,d0           /* no, both even */ \n\
-	lsrl    #2,d0           /* convert count to longword count */ \n\
-	jeq     bcfbloop        /* count 0, skip longword loop */ \n\
-bcflloop: \n\
-	movl    a0@+,a1@+       /* copy a longword */ \n\
-	subql   #1,d0           /* adjust count */ \n\
-	jne     bcflloop        /* still more, keep copying */ \n\
-	andl    #3,d1           /* what remains */ \n\
-	jeq     bcdone_bcopy    /* nothing, all done */ \n\
-bcfbloop: \n\
-	movb    a0@+,a1@+       /* copy a byte */ \n\
-	subql   #1,d1           /* adjust count */ \n\
-	jne     bcfbloop        /* still more, keep going */ \n\
-bcdone_bcopy: \n\
-	rts \n\
-bcback: \n\
-	addl    d1,a0           /* src pointer to end */ \n\
-	addl    d1,a1           /* dest pointer to end */ \n\
-	movl    a0,d0 \n\
-	btst    #0,d0           /* src address odd? */ \n\
-	jeq     bcbeven         /* no, skip alignment */ \n\
-	movb    a0@-,a1@-       /* yes, copy a byte */ \n\
-	subql   #1,d1           /* adjust count */ \n\
-	jeq     bcdone_bcopy    /* count 0, all done  */ \n\
-bcbeven: \n\
-	movl    a1,d0 \n\
-	btst    #0,d0           /* dest address odd? */ \n\
-	jne     bcbbloop        /* yes, no hope for alignment, copy bytes */ \n\
-	movl    d1,d0           /* no, both even */ \n\
-	lsrl    #2,d0           /* convert count to longword count */ \n\
-	jeq     bcbbloop        /* count 0, skip longword loop */ \n\
-bcblloop: \n\
-	movl    a0@-,a1@-       /* copy a longword */ \n\
-	subql   #1,d0           /* adjust count */ \n\
-	jne     bcblloop        /* still more, keep copying */ \n\
-	andl    #3,d1           /* what remains */ \n\
-	jeq     bcdone_bcopy    /* nothing, all done */ \n\
-bcbbloop: \n\
-	movb    a0@-,a1@-       /* copy a byte */ \n\
-	subql   #1,d1           /* adjust count */ \n\
-	jne     bcbbloop        /* still more, keep going */ \n\
-	rts \n\
+asm("
+	movl    sp@(12),d1      /* check count */
+	jle     bcdone_bcopy    /* <= 0, don't do anything */
+	movl    sp@(4),a0       /* src address */
+	movl    sp@(8),a1       /* dest address */
+	cmpl    a1,a0           /* src after dest? */
+	jlt     bcback          /* yes, must copy backwards */
+	movl    a0,d0
+	btst    #0,d0           /* src address odd? */
+	jeq     bcfeven         /* no, skip alignment */
+	movb    a0@+,a1@+       /* yes, copy a byte */
+	subql   #1,d1           /* adjust count */
+	jeq     bcdone_bcopy    /* count 0, all done  */
+bcfeven:
+	movl    a1,d0
+	btst    #0,d0           /* dest address odd? */
+	jne     bcfbloop        /* yes, no hope for alignment, copy bytes */
+	movl    d1,d0           /* no, both even */
+	lsrl    #2,d0           /* convert count to longword count */
+	jeq     bcfbloop        /* count 0, skip longword loop */
+bcflloop:
+	movl    a0@+,a1@+       /* copy a longword */
+	subql   #1,d0           /* adjust count */
+	jne     bcflloop        /* still more, keep copying */
+	andl    #3,d1           /* what remains */
+	jeq     bcdone_bcopy    /* nothing, all done */
+bcfbloop:
+	movb    a0@+,a1@+       /* copy a byte */
+	subql   #1,d1           /* adjust count */
+	jne     bcfbloop        /* still more, keep going */
+bcdone_bcopy:
+	rts
+bcback:
+	addl    d1,a0           /* src pointer to end */
+	addl    d1,a1           /* dest pointer to end */
+	movl    a0,d0
+	btst    #0,d0           /* src address odd? */
+	jeq     bcbeven         /* no, skip alignment */
+	movb    a0@-,a1@-       /* yes, copy a byte */
+	subql   #1,d1           /* adjust count */
+	jeq     bcdone_bcopy    /* count 0, all done  */
+bcbeven:
+	movl    a1,d0
+	btst    #0,d0           /* dest address odd? */
+	jne     bcbbloop        /* yes, no hope for alignment, copy bytes */
+	movl    d1,d0           /* no, both even */
+	lsrl    #2,d0           /* convert count to longword count */
+	jeq     bcbbloop        /* count 0, skip longword loop */
+bcblloop:
+	movl    a0@-,a1@-       /* copy a longword */
+	subql   #1,d0           /* adjust count */
+	jne     bcblloop        /* still more, keep copying */
+	andl    #3,d1           /* what remains */
+	jeq     bcdone_bcopy    /* nothing, all done */
+bcbbloop:
+	movb    a0@-,a1@-       /* copy a byte */
+	subql   #1,d1           /* adjust count */
+	jne     bcbbloop        /* still more, keep going */
+	rts
 ");
-
 #endif

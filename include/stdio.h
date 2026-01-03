@@ -46,16 +46,16 @@
 #include <sys/cdefs.h>
 
 #include <machine/ansi.h>
-#ifdef  _BSD_SIZE_T_
-typedef _BSD_SIZE_T_    size_t;
-#undef  _BSD_SIZE_T_
-#endif
 
-#ifndef NULL
-#define NULL    0
-#endif
+#define __need_NULL
+#define __need_size_t
+#include <stddef.h>
 
 typedef long fpos_t;            /* Must match off_t <sys/types.h> */
+
+#ifdef _LARGEFILE64_SOURCE
+typedef int64_t fpos64_t;
+#endif
 
 #define _FSTDIO                 /* Define for new stdio with functions. */
 
@@ -108,7 +108,11 @@ typedef struct __sFILE {
 	void    *_cookie;       /* cookie passed to io functions */
 	int     (*_close) __P((void *));
 	int     (*_read)  __P((void *, char *, int));
-	fpos_t  (*_seek)  __P((void *, fpos_t, int));
+#ifdef _LARGEFILE64_SOURCE
+	fpos64_t (*_seek) __P((void *, fpos64_t, int));
+#else
+	int64_t (*_seek) __P((void *, int64_t, int));
+#endif
 	int     (*_write) __P((void *, const char *, int));
 
 	/* separate buffer for long sequences of ungetc() */
@@ -125,8 +129,12 @@ typedef struct __sFILE {
 
 	/* Unix stdio files get aligned to block boundaries on fseek() */
 	int     _blksize;       /* stat.st_blksize (may be != _bf._size) */
-	int     _offset;        /* current lseek offset */
-	unsigned int _file_struct; /* contain the file strcucture so no userdata is need */
+#ifdef _LARGEFILE64_SOURCE
+	fpos64_t _offset;       /* current lseek offset */
+#else
+	int64_t _offset;        /* current lseek offset */
+#endif
+	fpos_t (*_seek32) __P((void *, fpos_t, int));
 } FILE;
 
 #if 0
@@ -174,7 +182,7 @@ __END_DECLS
 #define _IOLBF  1               /* setvbuf should set line buffered */
 #define _IONBF  2               /* setvbuf should set unbuffered */
 
-#define BUFSIZ  8192            /* size of buffer used by setbuf */
+#define BUFSIZ  16384           /* size of buffer used by setbuf */
 #define EOF     (-1)
 
 /*
@@ -266,6 +274,17 @@ int      ungetc __P((int, FILE *));
 int      vfprintf __P((FILE *, const char *, _BSD_VA_LIST_));
 int      vprintf __P((const char *, _BSD_VA_LIST_));
 int      vsprintf __P((char *, const char *, _BSD_VA_LIST_));
+int      snprintf __P((char *, size_t, const char *, ...));
+int      vsnprintf __P((char *, size_t, const char *, _BSD_VA_LIST_));
+int      vfscanf __P((FILE *, const char *, _BSD_VA_LIST_));
+int      vscanf __P((const char *, _BSD_VA_LIST_));
+int      vsscanf __P((const char *, const char *, _BSD_VA_LIST_));
+#ifdef _LARGEFILE64_SOURCE
+int fgetpos64 __P((FILE *, fpos64_t *));
+int fsetpos64 __P((FILE *, const fpos64_t *));
+int fseeko64 __P((FILE *, off64_t, int));
+fpos64_t ftello64 __P((FILE *));
+#endif
 __END_DECLS
 
 /*
@@ -296,10 +315,6 @@ int      putw __P((int, FILE *));
 void     setbuffer __P((FILE *, char *, int));
 int      setlinebuf __P((FILE *));
 char    *tempnam __P((const char *, const char *));
-int      snprintf __P((char *, size_t, const char *, ...));
-int      vsnprintf __P((char *, size_t, const char *, _BSD_VA_LIST_));
-int      vscanf __P((const char *, _BSD_VA_LIST_));
-int      vsscanf __P((const char *, const char *, _BSD_VA_LIST_));
 __END_DECLS
 
 /*

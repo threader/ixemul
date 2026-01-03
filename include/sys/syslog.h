@@ -35,6 +35,9 @@
  *      @(#)syslog.h    8.1 (Berkeley) 6/2/93
  */
 
+#ifndef _SYS_SYSLOG_H_
+#define _SYS_SYSLOG_H_
+
 #define _PATH_LOG       "/dev/log"
 
 /*
@@ -199,3 +202,5 @@ void    addlog __P((const char *, ...))
 void    logwakeup __P((void));
 
 #endif /* !_KERNEL */
+
+#endif /* _SYS_SYSLOG_H_ */

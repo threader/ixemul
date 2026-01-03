@@ -35,6 +35,9 @@
  *      @(#)mman.h      8.1 (Berkeley) 6/2/93
  */
 
+#ifndef _SYS_MMAN_H_
+#define _SYS_MMAN_H_
+
 /*
  * Protections are chosen from these bits, or-ed together
  */
@@ -43,7 +46,6 @@
 #define PROT_WRITE      0x02    /* pages can be written */
 #define PROT_EXEC       0x04    /* pages can be executed */
 
-
 /*
  * Flags contain sharing type and options.
  * Sharing types; choose one.
@@ -51,7 +53,7 @@
 #define MAP_SHARED      0x0001  /* share changes */
 #define MAP_PRIVATE     0x0002  /* changes are private */
 #define MAP_COPY        0x0004  /* "copy" region at mmap time */
-#define MAP_FAILED ((void *)-1)
+
 /*
  * Other flags
  */
@@ -66,7 +68,10 @@
  * Mapping type
  */
 #define MAP_FILE        0x0000  /* map from file (default) */
-#define MAP_ANON        0x1000  /* allocated from memory, swap space */
+#define MAP_ANONYMOUS   0x1000  /* allocated from memory, swap space */
+#define MAP_ANON        MAP_ANONYMOUS
+
+#define MAP_FAILED      ((void *)-1)
 
 /*
  * Advice to madvise
@@ -93,3 +98,5 @@ int     madvise __P((caddr_t, size_t, int));
 __END_DECLS
 
 #endif /* !_KERNEL */
+
+#endif /* _SYS_MMAN_H_ */

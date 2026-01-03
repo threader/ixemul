@@ -53,7 +53,10 @@ static int __do_sync_write(struct file *f, char *buf, int len)
       /* full append-mode means, before each write do an explicit
        * seek to eof */
       if (f->f_flags & FAPPEND)
-	Seek(CTOBPTR(f->f_fh), 0, OFFSET_END);
+	{
+	  Seek64(CTOBPTR(f->f_fh), 0, OFFSET_END);
+	}
+
 #ifdef USE_VMEM
       if (TypeOfMem(buf) & MEMF_SWAP)
 	{
@@ -105,7 +108,7 @@ int __write(struct file *f, char *buf, int len)
      the console output until the whole buffer was flushed to the console */
   /* also check the f->f_ttyflags */
 
-#define TTY_NLCR_ENABLE (IXTTY_RAW |  IXTTY_OPOST | IXTTY_ONLCR)
+#define TTY_NLCR_ENABLE (/*IXTTY_RAW | */ IXTTY_OPOST | IXTTY_ONLCR)
 
   for (p = buf, l = 0; l < len; p += bytes, l += bytes)
     {
@@ -114,7 +117,7 @@ int __write(struct file *f, char *buf, int len)
 	  bytes = 1;
 	  if ((f->f_ttyflags & TTY_NLCR_ENABLE) == TTY_NLCR_ENABLE)
 	    {
-	      tmp = __do_sync_write(f, "\r\n", 2);
+	      tmp = __do_sync_write(f, "\n\r", 2);
 	      if (tmp == -1)
 		return tmp;
 	      tmp = (tmp == 2 ? 1 : 0);
@@ -123,18 +126,18 @@ int __write(struct file *f, char *buf, int len)
 		return res;
 	      continue;
 	    }
-// gdb mplayer or other dotn do carriage return
-	 // /* jDc: ONLCR unset = \n must not work like \n\r, replace it with INDEX instead */
-//	  if ((!(f->f_ttyflags & IXTTY_SPECIAL)) && ((!(f->f_ttyflags & IXTTY_ONLCR)) || (!(f->f_ttyflags & IXTTY_OPOST))))
-//	    {
-//	      tmp = __do_sync_write(f, "\204", 1);
-//	      if (tmp == -1)
-//		return tmp;
-//	      res += tmp;
-//	      if (tmp != bytes)
-//		return res;
-//	      continue;
-//	    }
+
+	  /* jDc: ONLCR unset = \n must not work like \n\r, replace it with INDEX instead */
+	  if ((!(f->f_ttyflags & IXTTY_SPECIAL)) && ((!(f->f_ttyflags & IXTTY_ONLCR)) || (!(f->f_ttyflags & IXTTY_OPOST))))
+	    {
+	      tmp = __do_sync_write(f, "\204", 1);
+	      if (tmp == -1)
+		return tmp;
+	      res += tmp;
+	      if (tmp != bytes)
+		return res;
+	      continue;
+	    }
 
 	}
       else

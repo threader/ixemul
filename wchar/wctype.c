@@ -6,151 +6,85 @@
 #undef iswalnum
 int iswalnum(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & (_U|_L|_N));
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsAlNum(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isalnum(c) : 0;
 }
+
 #undef iswalpha
 int iswalpha(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & (_U|_L));
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsAlpha(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isalpha(c) : 0;
 }
+
 #undef iswblank
 int iswblank(wint_t c)
 {
-	return c == L' ' || c == L'\t';
+	return c <= 255 ? isblank(c) : 0;
 }
+
 #undef iswcntrl
 int iswcntrl(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & _C);
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsCntrl(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? iscntrl(c) : 0;
 }
+
 #undef iswdigit
 int iswdigit(wint_t c)
 {
-	return ((_ctype_ + 1)[c] & _N);
+	return c <= 255 ? isdigit(c) : 0;
 }
+
 #undef iswgraph
 int iswgraph(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & (_P|_U|_L|_N));
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsGraph(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isgraph(c) : 0;
 }
+
 #undef iswlower
 int iswlower(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & _L);
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsLower(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? islower(c) : 0;
 }
+
 #undef iswprint
 int iswprint(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & (_P|_U|_L|_N|_B));
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsPrint(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isprint(c) : 0;
 }
+
 #undef iswpunct
 int iswpunct(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & _P);
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsPunct(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? ispunct(c) : 0;
 }
+
 #undef iswspace
 int iswspace(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & _S);
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsSpace(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isspace(c) : 0;
 }
+
 #undef iswupper
 int iswupper(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & _U);
-	//else if(__localevec[LC_CTYPE-1])
-	//	r = IsUpper(__localevec[LC_CTYPE-1], c);
-
-	return r;
+	return c <= 255 ? isupper(c) : 0;
 }
+
 #undef iswxdigit
 int iswxdigit(wint_t c)
 {
-	int r = 0;
-
-	if ((unsigned)c <= 255)
-		return ((_ctype_ + 1)[c] & (_N|_X));
-
-	return r;
+	return c <= 255 ? isxdigit(c) : 0;
 }
+
 #undef towlower
 wint_t towlower(wint_t c)
 {
-	return (unsigned)c <= 255 && (_ctype_ + 1)[c] & _U ? c + 'a' - 'A' : c;
+	return c <= 255 ? tolower(c) : c;
 }
+
 #undef towupper
 wint_t towupper(wint_t c)
 {
-	return (unsigned)c <= 255 && (_ctype_ + 1)[c] & _L ? c + 'A' - 'a' : c;
-}
-
-#warning wcsftime not implemented
-
-size_t wcsftime(wchar_t *p, size_t n, const wchar_t *f, const struct tm *t)
-{
-	int k;
-	for (k = 0; *f && k < n - 1; ++k)
-		*p++ = f[k];
-	*p = 0;
-	return k;
+	return c <= 255 ? toupper(c) : c;
 }
 
 wctype_t wctype(const char *s)

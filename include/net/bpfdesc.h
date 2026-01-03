@@ -36,8 +36,10 @@
  *
  *      @(#)bpfdesc.h   7.1 (Berkeley) 5/7/91
  *
- * @(#) soft:cvs/ixemul/include/net/bpfdesc.h,v 1.1.1.1 1994/04/04 04:33:11 amiga Exp (LBL)
  */
+
+#ifndef _NET_BPFDESC_H_
+#define _NET_BPFDESC_H_
 
 /*
  * Descriptor associated with each open bpf file.
@@ -85,3 +87,5 @@ struct bpf_if {
 	u_int bif_hdrlen;               /* length of header (with padding) */
 	struct ifnet *bif_ifp;          /* correspoding interface */
 };
+
+#endif /* _NET_BPFDESC_H_ */

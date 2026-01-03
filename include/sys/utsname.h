@@ -35,7 +35,11 @@ struct utsname {
 #ifdef  _KERNEL
 extern struct utsname utsname;
 #else
-int     uname(struct utsname *name);
+#include <sys/cdefs.h>
+
+__BEGIN_DECLS
+int     uname __P((struct utsname *name));
+__END_DECLS
 #endif
 
 #endif /* _SYS_UTSNAME_H_ */

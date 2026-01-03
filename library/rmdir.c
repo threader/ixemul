@@ -33,8 +33,14 @@
 int rmdir(const char *name)
 {
   struct stat stb;
+  usetup;
 
-  if (syscall (SYS_stat, name, &stb) == 0 && (stb.st_mode&S_IFDIR))
-    return syscall (SYS_unlink, name);
+  if (syscall (SYS_stat, name, &stb) == 0)
+  {
+    if (stb.st_mode&S_IFDIR)
+      return syscall (SYS_unlink, name);
+    else
+      errno = ENOTDIR;
+  }
   return -1;
 }

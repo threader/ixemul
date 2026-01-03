@@ -138,6 +138,24 @@ char *sys_errlist[] = {
 	"Function not implemented",             /* 78 - ENOSYS */
 	"Inappropriate file type or format",    /* 79 - EFTYPE */
 	"Invalid multibyte sequence",		/* 80 - EILSEQ */
+
+	"No message of desired type",		/* 81 - ENOMSG */
+	"Identifier removed",			/* 82 - EIDRM */
+	"Authentication error",			/* 83 - EAUTH */
+						/* 84 - EOVERFLOW */
+	"Value too large for defined data type",
+	"Need authenticator",			/* 85 - ENEEDAUTH */
+	"Not supported",			/* 86 - ENOTSUP */
+	"Operation canceled",			/* 87 - ECANCELED */
+	"Bad message",				/* 88 - EBADMSG */
+	"No data available",			/* 89 - ENODATA */
+	"Out of streams resources",		/* 90 - ENOSR */
+	"Device not a stream",			/* 91 - ENOSTR */
+	"Timer expired",			/* 92 - ETIME */
+	"Attribute not found",			/* 93 - ENOATTR */
+	"Multihop attempted",			/* 94 - EMULTIHOP */
+	"Link has been severed",		/* 95 - ENOLINK */
+	"Protocol error",			/* 96 - EPROTO */
 };
 #ifndef STATIC_LIBRARY
 int sys_nerr = { sizeof sys_errlist/sizeof sys_errlist[0] };

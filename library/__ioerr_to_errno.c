@@ -70,6 +70,7 @@ int __ioerr_to_errno(int ioerr)
       case ERROR_NOT_A_DOS_DISK:                err = ENXIO;            break;
       case ERROR_NO_DISK:                       err = ENXIO;            break;
       case ERROR_NO_MORE_ENTRIES:               err = ENOENT;           break;
+      case ERROR_NOT_IMPLEMENTED:               err = ENOSYS;           break;
       /* catch-all for illegal accesses to NIL: */
       case 4242:                                err = EPERM;            break;
       /* catch-all for illegal accesses to /dev/[pt]tyXX */

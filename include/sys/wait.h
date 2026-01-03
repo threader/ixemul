@@ -36,6 +36,9 @@
  *      @(#)wait.h      7.17 (Berkeley) 6/19/91
  */
 
+#ifndef _SYS_WAIT_H_
+#define _SYS_WAIT_H_
+
 /*
  * This file holds definitions relevent to the wait4 system call
  * and the alternate interfaces that use it (wait, wait3, waitpid).
@@ -161,3 +164,5 @@ __END_DECLS
 #endif
 
 #endif
+
+#endif /* _SYS_WAIT_H_ */

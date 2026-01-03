@@ -1,8 +1,8 @@
-/*      $NetBSD: fnmatch.c,v 1.11 1995/02/27 03:43:06 cgd Exp $ */
+/*	$NetBSD: fnmatch.c,v 1.20 2003/08/07 16:42:48 agc Exp $	*/
 
 /*
  * Copyright (c) 1989, 1993, 1994
- *      The Regents of the University of California.  All rights reserved.
+ *	The Regents of the University of California.  All rights reserved.
  *
  * This code is derived from software contributed to Berkeley by
  * Guido van Rossum.
@@ -15,11 +15,7 @@
  * 2. Redistributions in binary form must reproduce the above copyright
  *    notice, this list of conditions and the following disclaimer in the
  *    documentation and/or other materials provided with the distribution.
- * 3. All advertising materials mentioning features or use of this software
- *    must display the following acknowledgement:
- *      This product includes software developed by the University of
- *      California, Berkeley and its contributors.
- * 4. Neither the name of the University nor the names of its contributors
+ * 3. Neither the name of the University nor the names of its contributors
  *    may be used to endorse or promote products derived from this software
  *    without specific prior written permission.
  *
@@ -36,14 +32,6 @@
  * SUCH DAMAGE.
  */
 
-#if defined(LIBC_SCCS) && !defined(lint)
-#if 0
-static char sccsid[] = "@(#)fnmatch.c   8.2 (Berkeley) 4/16/94";
-#else
-static char rcsid[] = "$NetBSD: fnmatch.c,v 1.11 1995/02/27 03:43:06 cgd Exp $";
-#endif
-#endif /* LIBC_SCCS and not lint */
-
 /*
  * Function fnmatch() as specified in POSIX 1003.2-1992, section B.6.
  * Compares a filename or pathname to a pattern.
@@ -51,25 +39,35 @@ static char rcsid[] = "$NetBSD: fnmatch.c,v 1.11 1995/02/27 03:43:06 cgd Exp $";
 
 #define _KERNEL
 #include "ixemul.h"
-
+ 
 #include <fnmatch.h>
 #include <string.h>
+#include <ctype.h>
 
-#define EOS     '\0'
+#define	EOS	'\0'
 
-static const char *rangematch __P((const char *, int, int));
+static const char *rangematch(const char *, int, int);
 
-int
-fnmatch(pattern, string, flags)
-	const char *pattern, *string;
-	int flags;
+static inline int foldcase(int ch, int flags)
+{
+
+	if ((flags & FNM_CASEFOLD) != 0 && isupper(ch))
+		return (tolower(ch));
+	return (ch);
+}
+
+#define	FOLDCASE(ch, flags)	foldcase((unsigned char)(ch), (flags))
+
+int fnmatch (const char *pattern, const char *string, int flags)
 {
 	const char *stringstart;
 	char c, test;
 
 	for (stringstart = string;;)
-		switch (c = *pattern++) {
+		switch (c = FOLDCASE(*pattern++, flags)) {
 		case EOS:
+			if ((flags & FNM_LEADING_DIR) && *string == '/')
+				return (0);
 			return (*string == EOS ? 0 : FNM_NOMATCH);
 		case '?':
 			if (*string == EOS)
@@ -83,10 +81,10 @@ fnmatch(pattern, string, flags)
 			++string;
 			break;
 		case '*':
-			c = *pattern;
+			c = FOLDCASE(*pattern, flags);
 			/* Collapse multiple stars. */
 			while (c == '*')
-				c = *++pattern;
+				c = FOLDCASE(*++pattern, flags);
 
 			if (*string == '.' && (flags & FNM_PERIOD) &&
 			    (string == stringstart ||
@@ -94,21 +92,23 @@ fnmatch(pattern, string, flags)
 				return (FNM_NOMATCH);
 
 			/* Optimize for pattern with * at end or before /. */
-			if (c == EOS)
+			if (c == EOS) {
 				if (flags & FNM_PATHNAME)
-					return (strchr(string, '/') == NULL ?
+					return ((flags & FNM_LEADING_DIR) ||
+					    strchr(string, '/') == NULL ?
 					    0 : FNM_NOMATCH);
 				else
 					return (0);
-			else if (c == '/' && flags & FNM_PATHNAME) {
+			} else if (c == '/' && flags & FNM_PATHNAME) {
 				if ((string = strchr(string, '/')) == NULL)
 					return (FNM_NOMATCH);
 				break;
 			}
 
 			/* General case, use recursion. */
-			while ((test = *string) != EOS) {
-				if (!fnmatch(pattern, string, flags & ~FNM_PERIOD))
+			while ((test = FOLDCASE(*string, flags)) != EOS) {
+				if (!fnmatch(pattern, string,
+					     flags & ~FNM_PERIOD))
 					return (0);
 				if (test == '/' && flags & FNM_PATHNAME)
 					break;
@@ -121,30 +121,28 @@ fnmatch(pattern, string, flags)
 			if (*string == '/' && flags & FNM_PATHNAME)
 				return (FNM_NOMATCH);
 			if ((pattern =
-			    rangematch(pattern, *string, flags)) == NULL)
+			    rangematch(pattern, FOLDCASE(*string, flags),
+				       flags)) == NULL)
 				return (FNM_NOMATCH);
 			++string;
 			break;
 		case '\\':
 			if (!(flags & FNM_NOESCAPE)) {
-				if ((c = *pattern++) == EOS) {
+				if ((c = FOLDCASE(*pattern++, flags)) == EOS) {
 					c = '\\';
 					--pattern;
 				}
 			}
 			/* FALLTHROUGH */
 		default:
-			if (c != *string++)
+			if (c != FOLDCASE(*string++, flags))
 				return (FNM_NOMATCH);
 			break;
 		}
 	/* NOTREACHED */
 }
 
-static const char *
-rangematch(pattern, test, flags)
-	const char *pattern;
-	int test, flags;
+static const char *rangematch (const char *pattern, int test, int flags)
 {
 	int negate, ok;
 	char c, c2;
@@ -156,19 +154,20 @@ rangematch(pattern, test, flags)
 	 * consistency with the regular expression syntax.
 	 * J.T. Conklin (conklin@ngai.kaleida.com)
 	 */
-	if ((negate = (*pattern == '!' || *pattern == '^')))
+	if ((negate = (*pattern == '!' || *pattern == '^')) != 0)
 		++pattern;
 	
-	for (ok = 0; (c = *pattern++) != ']';) {
+	for (ok = 0; (c = FOLDCASE(*pattern++, flags)) != ']';) {
 		if (c == '\\' && !(flags & FNM_NOESCAPE))
-			c = *pattern++;
+			c = FOLDCASE(*pattern++, flags);
 		if (c == EOS)
 			return (NULL);
 		if (*pattern == '-' 
-		    && (c2 = *(pattern+1)) != EOS && c2 != ']') {
+		    && (c2 = FOLDCASE(*(pattern+1), flags)) != EOS &&
+		        c2 != ']') {
 			pattern += 2;
 			if (c2 == '\\' && !(flags & FNM_NOESCAPE))
-				c2 = *pattern++;
+				c2 = FOLDCASE(*pattern++, flags);
 			if (c2 == EOS)
 				return (NULL);
 			if (c <= test && test <= c2)

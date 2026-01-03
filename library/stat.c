@@ -1,6 +1,7 @@
 /*
  *  This file is part of ixemul.library for the Amiga.
  *  Copyright (C) 1991, 1992  Markus M. Wild
+ *  Copyright (C) 2020  Harry Sintonen
  *
  *  This library is free software; you can redistribute it and/or
  *  modify it under the terms of the GNU Library General Public
@@ -37,6 +38,8 @@
 #include <string.h>
 #include "multiuser.h"
 #include "unp.h"
+
+extern ULONG datestamp2utc(const struct DateStamp *ds);
 
 /* currently, links are quite buggy.. hope this get cleaned up RSN ;-) */
 
@@ -142,6 +145,7 @@ __stat(const char *fname, struct stat *stb, BPTR (*lock_func)())
   struct FileInfoBlock *fib;
   struct InfoData *info;
   int omask, err = 0;
+  ULONG ts;
   usetup;
 
   bzero (stb, sizeof(*stb));
@@ -155,37 +159,39 @@ __stat(const char *fname, struct stat *stb, BPTR (*lock_func)())
       /* take special care of NIL:, /dev/null and friends ;-) */
       if (err == 4242)
 	{
-	  stb->st_dev = 0;
-	  stb->st_ino = 0;
+	  //stb->st_dev = 0;
+	  stb->st_ino = INO_DEV_NULL;
 	  stb->st_uid = stb->st_gid = 0;
 	  stb->st_mode = S_IFCHR | 0777;
 	  stb->st_nlink = 1;
-	  stb->st_blksize = 512;
-	  stb->st_blocks = 0;
+	  stb->st_blksize = ix.ix_fs_buf_factor * 512;
+	  //stb->st_blocks = 0;
 	  goto rest_sigmask;
 	}
 
       /* take special care of /dev/ptyXX and /dev/ttyXX */
       if (err == 5252)
 	{
+	  stb->st_ino = INO_DEV_XTY;
 	  stb->st_uid = (uid_t)syscall(SYS_geteuid);
 	  stb->st_gid = (gid_t)syscall(SYS_getegid);
 	  stb->st_mode = S_IFCHR | 0777;
 	  stb->st_nlink = 1;
 	  stb->st_blksize = ix.ix_fs_buf_factor * 512;
-	  stb->st_blocks = 0;
+	  //stb->st_blocks = 0;
 	  goto rest_sigmask;
 	}
 
       /* root directory */
       if (err == 6262)
 	{
+	  stb->st_ino = INO_ROOT_FS;
 	  stb->st_uid = stb->st_gid = 0;
 	  stb->st_mode = S_IFDIR | 0777;
 	  stb->st_nlink = 3;
 	  stb->st_size = 1024;
 	  stb->st_blksize = ix.ix_fs_buf_factor * 512;
-	  stb->st_blocks = 0;
+	  //stb->st_blocks = 0;
 	  goto rest_sigmask;
 	}
 
@@ -199,16 +205,18 @@ __stat(const char *fname, struct stat *stb, BPTR (*lock_func)())
 	  stb->st_dev = (dev_t) stb->st_handler;
 	  /* HELP! no way to reach the fib of this entry except when
 	   * scanning the parent directory, but this is NOT acceptable ! */
-	  stb->st_ino = 123;
+	  stb->st_ino = INO_SOFTLINK;
 	  stb->st_uid = stb->st_gid = -2;
 	  /* this is the most important entry ;-) */
 	  stb->st_mode = S_IFLNK | 0777;
 	  stb->st_size = 1024; /* again, this should be available... */
 	  stb->st_nlink = 1;
+#if 0 /* already 0 from bzero */
 	  stb->st_rdev = 0;
 	  /* again, these values ARE accessible, but only by ExNext */
 	  stb->st_atime = stb->st_mtime = stb->st_ctime = 0;
 	  stb->st_blksize = stb->st_blocks = 0;
+#endif
 	  goto rest_sigmask;
 	}
 error:
@@ -242,7 +250,7 @@ error:
   /* read the uid/gid data */
   stb->st_uid = __amiga2unixid(fib->fib_OwnerUID);
   stb->st_gid = __amiga2unixid(fib->fib_OwnerGID);
- 
+
   /* some kind of a default-size for directories... */
   stb->st_size = fib->fib_DirEntryType < 0 ? fib->fib_Size : 1024;
   stb->st_handler = (long)((struct FileLock *)((long)lock << 2))->fl_Task;
@@ -250,11 +258,7 @@ error:
   stb->st_ino = get_unique_id(lock, NULL);
   stb->st_atime =
   stb->st_ctime =
-  stb->st_mtime = OFFSET_FROM_1970 * 24 * 3600 +
-		  ix_get_gmt_offset() +
-		  fib->fib_Date.ds_Days * 24 * 60 * 60 +
-		  fib->fib_Date.ds_Minute * 60 +
-		  fib->fib_Date.ds_Tick/TICKS_PER_SECOND;
+  stb->st_mtime = datestamp2utc(&fib->fib_Date);
   /* in a try to count the blocks used for filemanagement, we add one for
    * the fileheader. Note, that this is wrong for large files, where there
    * are some extension-blocks as well */

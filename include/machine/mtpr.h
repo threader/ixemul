@@ -40,6 +40,9 @@
  *      @(#)mtpr.h      7.2 (Berkeley) 11/3/90
  */
 
+#ifndef _MACHINE_MTPR_H_
+#define _MACHINE_MTPR_H_
+
 /*
  * simulated software interrupt register
  */
@@ -52,3 +55,5 @@ extern unsigned char ssir;
 #define siroff(x)       ssir &= ~(x)
 #define setsoftnet()    ssir |= SIR_NET
 #define setsoftclock()  ssir |= SIR_CLOCK
+
+#endif /* _MACHINE_MPTR_H_ */

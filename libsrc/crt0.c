@@ -50,7 +50,7 @@
  * OpenLibrary(), I just have to check the revision number
  */
 #undef IX_VERSION
-#include "ix_internals_backup.h"
+#include "version.h"
 
 #define MSTRING(x) STRING(x)
 #define STRING(x) #x
@@ -80,19 +80,8 @@ int extend_stack_ix_exec_entry(int argc, char **argv, char **environ, int *real_
 			       int (*main)(int, char **, char **));
 int extend_stack_ix_startup(char *aline, int alen, int expand,
 			    char *wb_default_window, unsigned main, int *real_errno);
-void monstartup(char *lowpc, char *highpc);
+void monstartup(u_long lowpc, u_long highpc);
 void __init_stk_limit(void **limit, unsigned long argbytes);
-
-/**
- * May 2009, Diego Casorran: Ixemul is now able to be loaded dinamically
- * depending which functions are used. That means, if you use V49 SDK and
- * only V48 functions are used, the requested ixemul.library will be V48.
- * Unfortunately, this only seems to work with no-baserel code.. Anyhow,
- * thats the 90% of the software, i guess.
- */
-#ifdef CRT0
-# define HANDLE_DINAMIC_IXEMUL_OPEN	1
-#endif
 
 /*
  * Have to take care.. I may not use any library functions in this file,
@@ -129,7 +118,7 @@ asm("
 ");
 
 // Not used by ELF loader
-#define STACKSIZE 100000
+#define STACKSIZE 20000
 #define str(s) #s
 #define sstr(s) str(s)
 asm("
@@ -164,7 +153,7 @@ asm("
 	b       ENTRY           /* by default jump to normal AmigaOS startup */
 
 	/* this is a struct exec, for now only OMAGIC is supported */
-	.globl  exec
+	/*.globl  exec*/
 exec:
 	.short  1 /*__machtype      /* a_mid */
 	.short  0407            /* a_magic = OMAGIC */
@@ -183,31 +172,31 @@ bss_size:
 
 ");
 #else
-asm(" \n\
-	.text \n\
- \n\
-	jra     _ENTRY          | by default jump to normal AmigaOS startup \n\
-	.align  2               | ensure exec starts at byte offset 4 \n\
- \n\
-	| this is a struct exec, for now only OMAGIC is supported \n\
-	.globl  exec \n\
-exec: \n\
-	.word   ___machtype     | a_mid \n\
-	.word   0407            | a_magic = OMAGIC \n\
-	.long   ___text_size    | a_text \n\
-	.long   ___data_size    | a_data \n\
-	.long   ___bss_size     | a_bss \n\
-	.long   0               | a_syms \n\
-	.long   _exec_entry     | a_entry \n\
-	.long   0               | a_trsize \n\
-	.long   0               | a_drsize \n\
- \n\
-	| word alignment is guaranteed \n\
+asm("
+	.text
+
+	jra     _ENTRY          | by default jump to normal AmigaOS startup
+	.align  2               | ensure exec starts at byte offset 4
+
+	| this is a struct exec, for now only OMAGIC is supported
+	/*.globl  exec*/
+exec:
+	.word   ___machtype     | a_mid
+	.word   0407            | a_magic = OMAGIC
+	.long   ___text_size    | a_text
+	.long   ___data_size    | a_data
+	.long   ___bss_size     | a_bss
+	.long   0               | a_syms
+	.long   _exec_entry     | a_entry
+	.long   0               | a_trsize
+	.long   0               | a_drsize
+
+	| word alignment is guaranteed
 ");
 #endif
 
 extern  int ix_expand_cmd_line; /* expand wildcards ? */
-int     h_errno = 0;            /* networking error code */
+int     _h_errno = 0;           /* networking error code */
 struct  __res_state _res = {    /* Resolver state default settings */
 	RES_TIMEOUT,            /* retransmition time interval */
 	4,                      /* number of times to retransmit */
@@ -216,7 +205,7 @@ struct  __res_state _res = {    /* Resolver state default settings */
 };
 int     _res_socket = -1;       /* resolv socket used for communications */
 char    *ix_default_wb_window = 0; /* Default Workbench output window name. */
-int     errno = 0;              /* error results from the library come in here.. */
+int     _errno = 0;             /* error results from the library come in here.. */
 char    *_ctype_;               /* we use a pointer into the library, this is static anyway */
 int     sys_nerr;               /* number of system error codes */
 struct  ExecBase *SysBase;      /* ExecBase or pOS_ExecBase pointer */
@@ -337,63 +326,6 @@ ix_resident(struct ixemul_base *base, int num, int a4)
 #endif
 #endif /* BASECRT0 */
 
-#if HANDLE_DINAMIC_IXEMUL_OPEN
-#define EXTLONG	extern unsigned long
-#define OR	,
-#define END	;
-#include "varjumbo_48.2.h"
-#include "varjumbo_49.17.h"
-#include "varjumbo_49.30.h"
-#undef END
-#undef OR
-#undef EXTLONG
-
-static __inline long RequiredIxemulLibrary(void *SysBase, struct ixemul_base *ibase)
-{
-	struct Library * l = (struct Library *) ibase;
-	long ixv = 48, ixr = 2, rc = 0;
-	
-	#define EXTLONG
-	#define OR ||
-	#define END
-	if ( 
-	#include "varjumbo_49.30.h"
-	) {
-		ixv = 49;
-		ixr = 30;
-	}
-	else if ( 
-	#include "varjumbo_49.17.h"
-	) {
-		ixv = 49;
-		ixr = 30;
-	}
-	/*if ( 
-	#include "varjumbo_48.2.h"
-	) {
-		
-	}*/
-	#undef END
-	#undef OR
-	#undef EXTLONG
-	
-	if((ixv > 48) && ((struct Library *)SysBase)->lib_Version > 49 && !FindResident("MorphOS"))
-	{
-		ix_panic(SysBase, "This Ixemul program cannot be run under AmigaOS 4.x");
-	}
-	else if((!l)||( l->lib_Version < ixv ) || (( l->lib_Version == ixv ) && ( l->lib_Revision < ixr )))
-	{
-		ix_panic(SysBase, "Need at least version %ld.%ld of " IX_NAME ".",ixv,ixr);
-	}
-	else
-	{
-		rc = 1;
-	}
-	
-	return(rc);
-}
-#endif /* HANDLE_DINAMIC_IXEMUL_OPEN */
-
 static int
 exec_entry(struct ixemul_base *ixembase, int argc, char *argv[], char *env[], long os)
 {
@@ -425,21 +357,12 @@ exec_entry(struct ixemul_base *ixembase, int argc, char *argv[], char *env[], lo
 #endif
 
   SysBase = *(void **)4;
-  
-  #if HANDLE_DINAMIC_IXEMUL_OPEN
-  
-  if( ! RequiredIxemulLibrary( SysBase, ixembase ))
+
+  if (!LIB_MINVER(&ixembase->ix_lib, IX_VERSION, IX_REVISION))
   {
-  	return W_EXITCODE(20, 0);
-  }
-  #else /* HANDLE_DINAMIC_IXEMUL_OPEN */
-  
-  if (ixembase->ix_lib.lib_Version < IX_VERSION)
-  {
-    ix_panic(SysBase, "Need at least version " MSTRING (IX_VERSION) " of " IX_NAME ".");
+    ix_panic(SysBase, "Need at least version " MSTRING (IX_VERSION) "." MSTRING (IX_REVISION) " of " IX_NAME ".");
     return W_EXITCODE(20, 0);
   }
-  #endif /* HANDLE_DINAMIC_IXEMUL_OPEN */
 
   ix_os = os;
 
@@ -448,7 +371,7 @@ exec_entry(struct ixemul_base *ixembase, int argc, char *argv[], char *env[], lo
  */
   __init_stk_limit(&__stk_limit,__stk_argbytes);
 
-  return extend_stack_ix_exec_entry(argc, argv, env, &errno, start_stdio);
+  return extend_stack_ix_exec_entry(argc, argv, env, &_errno, start_stdio);
 }
 
 /* this thing is best done with sprintf else, but it has to work without the
@@ -501,6 +424,20 @@ pstrcpy(char *start, char *arg)
   return start - 1;
 }
 
+/* Support for per task errno/h_errno */
+
+int *__errno_location (void)
+{
+  struct user *up = (struct user *)ix_get_long(IXID_USER, 0);
+  return up->u_errno;
+}
+
+int *__h_errno_location (void)
+{
+  struct user *up = (struct user *)ix_get_long(IXID_USER, 0);
+  return up->u_h_errno;
+}
+
 /* Note: This routine must be far enough away from the start of code
    so that the PC relative offset won't fit in a byte and the assembler
    will generate the right instruction pattern that execve() is looking
@@ -543,19 +480,15 @@ ENTRY(void)
 #undef EXEC_BASE_NAME
 #define EXEC_BASE_NAME *(void **)4
 
-  #if HANDLE_DINAMIC_IXEMUL_OPEN
-  
-  ibase = (struct ixemul_base *)OpenLibrary(IX_NAME,0);
-  if( ! RequiredIxemulLibrary(*(void **)4, ibase ))
-  {
-  	CloseLibrary((struct Library *) ibase );
-  	ibase = NULL;
-  }
-  #else /* HANDLE_DINAMIC_IXEMUL_OPEN */
-  
   ibase = (struct ixemul_base *)OpenLibrary(IX_NAME, IX_VERSION);
-  
-  #endif /* HANDLE_DINAMIC_IXEMUL_OPEN */
+
+  /* For now require the min IX_VERSION, IX_REVISION ixemul. This
+     avoids unnecessary library version bumping. - Piru */
+  if (!LIB_MINVER(&ibase->ix_lib, IX_VERSION, IX_REVISION))
+    {
+      CloseLibrary(&ibase->ix_lib);
+      ibase = 0;
+    }
 
   if (ibase)
     {
@@ -585,22 +518,25 @@ ENTRY(void)
 /*
  * Set the limit variable to finish the initialization of the stackextend code.
  */
-	 
       __init_stk_limit(&__stk_limit,__stk_argbytes);
 
       res = extend_stack_ix_startup(aline, alen, ix_expand_cmd_line,
-				    ix_default_wb_window, (int)start_stdio, &errno);
+				    ix_default_wb_window, (int)start_stdio, &_errno);
 
       CloseLibrary((struct Library *)base);
-	 
     }
   else
     {
       struct Process *me = (struct Process *)((*(struct ExecBase **)4)->ThisTask);
+      struct Message *wbmsg = NULL;
 
-    #if !HANDLE_DINAMIC_IXEMUL_OPEN
-      ix_panic(SysBase, "Need at least version " MSTRING (IX_VERSION) " of " IX_NAME ".");
-    #endif
+      if (!me->pr_CLI)
+        {
+          WaitPort(&me->pr_MsgPort);
+          wbmsg = GetMsg(&me->pr_MsgPort);
+        }
+
+      ix_panic(SysBase, "Need at least version " MSTRING (IX_VERSION) "." MSTRING (IX_REVISION) " of " IX_NAME ".");
 
       /* quickly deal with the WB startup message, as the library couldn't do
        * this for us. Nothing at all is done that isn't necessary to just shutup
@@ -608,7 +544,7 @@ ENTRY(void)
       if (!me->pr_CLI)
 	{
 	  Forbid();
-	  ReplyMsg((WaitPort(&me->pr_MsgPort), GetMsg(&me->pr_MsgPort)));
+	  ReplyMsg(wbmsg);
 	}
 
       res = 20;
@@ -623,9 +559,9 @@ ENTRY(void)
 void ix_get_variables(int from_vfork_setup_child)
 {
   /* more to follow ;-) */
-  ix_get_vars(12, &_ctype_, &sys_nerr, (struct Library **)&SysBase, &DOSBase, &__sF,
+  ix_get_vars(12, &_ctype_, &sys_nerr, (struct Library **)&SysBase, (struct Library **)&DOSBase, &__sF,
 	      &environ, (from_vfork_setup_child ? &environ : NULL),
-	      (from_vfork_setup_child ? &errno : NULL), &h_errno,
+	      (from_vfork_setup_child ? &_errno : NULL), &_h_errno,
 	      &_res, &_res_socket, NULL);
 }
 
@@ -660,12 +596,12 @@ start_stdio(int argc, char **argv, char **env)
 #ifndef BASECRT0
 #ifdef MCRT0
   atexit(_mcleanup);
-  monstartup((char *)start_stdio, (char *)_etext);
+  monstartup((u_long)start_stdio, (u_long)_etext);
 #endif
 #endif /* not BASECRT0 */
 
   if (argv[0])
-    if ((__progname = "" /*strrchr(argv[0], '/')*/))
+    if ((__progname = strrchr(argv[0], '/')))
       __progname++;
     else
       __progname = argv[0];
@@ -746,44 +682,42 @@ __end_extend_stack_ix_exec_entry:
 	.size	extend_stack_ix_exec_entry,__end_extend_stack_ix_exec_entry-extend_stack_ix_exec_entry
 ");
 #else
-asm(" \n\
-	.text \n\
- \n\
-_extend_stack_ix_startup: \n\
-"); 
-#ifdef BASECRT0 
-  #ifdef LBASE 
-asm(" \n\
-	movel   a4@(___stack:L),d0 \n");
-  #else 
-asm(" \n\
-	movel   a4@(___stack:W),d0 \n");
-  #endif 
-#else 
-asm("       movel   ___stack,d0 \n");
-#endif 
-asm (" \n\
-	beq     no_stkext1 \n\
-	jbsr    ___stkext_startup \n\
-no_stkext1: \n\
-	jmp     _ix_startup \n\
-\n\
-_extend_stack_ix_exec_entry: \n\
-");
+asm("
+	.text
+
+_extend_stack_ix_startup:
+"
 #ifdef BASECRT0
   #ifdef LBASE
-asm("       movel   a4@(___stack:L),d0 \n");
+"       movel   a4@(___stack:L),d0"
   #else
-asm("       movel   a4@(___stack:W),d0 \n");
+"       movel   a4@(___stack:W),d0"
   #endif
 #else
-asm("       movel   ___stack,d0 \n");
+"       movel   ___stack,d0"
 #endif
-asm (" \n\
-	beq     no_stkext2 \n\
-	jbsr    ___stkext_startup \n\
-no_stkext2: \n\
-	jmp     _ix_exec_entry \n\
+"
+	beq     no_stkext1
+	jbsr    ___stkext_startup
+no_stkext1:
+	jmp     _ix_startup
+
+_extend_stack_ix_exec_entry:
+"
+#ifdef BASECRT0
+  #ifdef LBASE
+"       movel   a4@(___stack:L),d0"
+  #else
+"       movel   a4@(___stack:W),d0"
+  #endif
+#else
+"       movel   ___stack,d0"
+#endif
+"
+	beq     no_stkext2
+	jbsr    ___stkext_startup
+no_stkext2:
+	jmp     _ix_exec_entry
 ");
 #endif
 
@@ -807,10 +741,10 @@ asm("mcount: blr");
  * null mcount and moncontrol,
  * just in case some routine is compiled for profiling
  */
-asm(".globl mcount \n");
-asm(".globl _moncontrol \n");
-	asm("_moncontrol: \n");
-asm("mcount: rts \n");
+asm(".globl mcount");
+asm(".globl _moncontrol");
+asm("_moncontrol:");
+asm("mcount: rts");
 #endif /* CRT0 */
 #endif /* not BASECRT0 */
 #endif /* NATIVE_MORPHOS */

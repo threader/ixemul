@@ -33,8 +33,8 @@
  *      @(#)proc.h      7.28 (Berkeley) 5/30/91
  */
 
-#ifndef _PROC_H_
-#define _PROC_H_
+#ifndef _SYS_PROC_H_
+#define _SYS_PROC_H_
 
 #include <machine/proc.h>               /* machine-dependent proc substruct */
 
@@ -238,4 +238,4 @@ struct  prochd {
 int     whichqs;                /* bit mask summarizing non-empty qs's */
 #endif  /* _KERNEL */
 
-#endif  /* !_PROC_H_ */
+#endif  /* !_SYS_PROC_H_ */

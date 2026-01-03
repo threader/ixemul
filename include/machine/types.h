@@ -34,9 +34,8 @@
  *
  *      @(#)types.h     7.9 (Berkeley) 3/9/91
  */
-#ifndef _M68K_TYPES_H_
-#define _M68K_TYPES_H_
-#define TRAP __asm("trap #0 \n");  //for jump in debugger for postmortem put here so can use everywhere
+#ifndef _MACHINE_TYPES_H_
+#define _MACHINE_TYPES_H_
 
 #include <sys/cdefs.h>
 
@@ -69,4 +68,4 @@ typedef unsigned long long      u_int64_t;
 
 typedef int32_t                 register_t;
 
-#endif  /* !_M68K_TYPES_H_ */
+#endif  /* !_MACHINE_TYPES_H_ */

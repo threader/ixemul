@@ -29,6 +29,9 @@ static char sccsid[] = "@(#)strtol.c    5.3 (Berkeley) 5/17/90";
 #include <ctype.h>
 #include <stdlib.h>
 
+#ifndef ABS_LONG_MIN
+#define ABS_LONG_MIN 2147483648UL
+#endif
 
 /*
  * Convert a string to a long integer.

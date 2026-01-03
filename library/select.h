@@ -56,6 +56,11 @@
 /* return whether io_mode on this file won't block */
 #define SELCMD_CHECK    2
 
+#if USE_BPF
+/* clean up after SELCMD_PREPARE */
+#define SELCMD_CLEANUP  3
+#endif
+
 /* same thing, but for a poll */
 #define SELCMD_POLL     10
 

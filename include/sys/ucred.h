@@ -33,8 +33,8 @@
  *      @(#)ucred.h     7.5 (Berkeley) 2/5/91
  */
 
-#ifndef _UCRED_H_
-#define _UCRED_H_
+#ifndef _SYS_UCRED_H_
+#define _SYS_UCRED_H_
 
 /*
  * Credentials.
@@ -53,6 +53,6 @@ struct ucred {
 struct ucred *crget();
 struct ucred *crcopy();
 struct ucred *crdup();
-#endif _KERNEL
+#endif /* _KERNEL */
 
-#endif /* !_UCRED_H_ */
+#endif /* !_SYS_UCRED_H_ */

@@ -90,4 +90,19 @@
 #define _SC_SAVED_IDS           7
 #define _SC_VERSION             8
 
+#define _SC_HOST_NAME_MAX       9
+#define _SC_LOGIN_NAME_MAX      10
+#define _SC_PAGESIZE            11
+#define _SC_RE_DUP_MAX          12
+#define _SC_TZNAME_MAX          13
+#define _SC_BC_BASE_MAX         14
+#define _SC_BC_DIM_MAX          15
+#define _SC_BC_SCALE_MAX        16
+#define _SC_BC_STRING_MAX       17
+#define _SC_EXPR_NEST_MAX       18
+#define _SC_LINE_MAX            19
+#define _SC_PHYS_PAGES          20
+#define _SC_AVPHYS_PAGES        21
+#define _SC_SYMLOOP_MAX         22
+
 #endif /* !_SYS_UNISTD_H_ */

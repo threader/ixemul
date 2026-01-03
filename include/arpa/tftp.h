@@ -33,8 +33,8 @@
  *      @(#)tftp.h      5.4 (Berkeley) 4/3/91
  */
 
-#ifndef _TFTP_H_
-#define _TFTP_H_
+#ifndef _ARPA_TFTP_H_
+#define _ARPA_TFTP_H_
 
 /*
  * Trivial File Transfer Protocol (IEN-133)
@@ -77,4 +77,4 @@ struct  tftphdr {
 #define EEXISTS         6               /* file already exists */
 #define ENOUSER         7               /* no such user */
 
-#endif /* !_TFTP_H_ */
+#endif /* !_ARPA_TFTP_H_ */
